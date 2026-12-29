@@ -66,7 +66,7 @@ def build_python():
     ]:
         shutil.copy(dist / item, binding)
     project = dst / "pyproject.toml"
-    replace(project, 'dynamic = ["version"]', 'version = "0.17.0+blood.3"')
+    replace(project, 'dynamic = ["version"]', 'version = "0.17.0+blood.4"')
     replace(
         project,
         'requires = ["hatchling", "hatch-vcs"]',
@@ -87,8 +87,8 @@ version-file = "nanuquant/_version.py"''',
         """[tool.hatch.build.hooks.custom]""",
     )
     shutil.copy("compat/hatch_build.py", dst)
-    (pkg / "_version.py").write_text("""__version__ = version = '0.17.0+blood.3'
-__version_tuple__ = version_tuple = (0, 17, 0, 'blood.3')
+    (pkg / "_version.py").write_text("""__version__ = version = '0.17.0+blood.4'
+__version_tuple__ = version_tuple = (0, 17, 0, 'blood.4')
 __commit_id__ = commit_id = None
 """)
     install_python(pkg)
@@ -121,7 +121,7 @@ def build_ts():
     manifest = dst / "package.json"
     data = json.loads(manifest.read_text())
     assert data["version"] == "3.2.0"
-    data["version"] += "-blood.3"
+    data["version"] += "-blood.4"
     data["private"] = True
     data["files"].extend(["LICENSE-scipy", "NOTICE-blood"])
     manifest.write_text(json.dumps(data, indent=2))
@@ -159,6 +159,28 @@ export function scores(x, plans) {{
     )
     (src / "adapter.d.ts").write_text(
         "export function packedReport(x:number[]|Float64Array): Float64Array | undefined;\nexport function scalar(name:string,x:number[],periods:number,param?:number):number;\nexport function scores(x:number[][], plans:number[][]):number[];\n"
+    )
+    holdings = src / "portfolio/holdings.ts"
+    replace(
+        holdings,
+        'import { getConfig } from "../config";',
+        'import { getConfig } from "../config";\nimport { tryReport24 } from "../report24";',
+    )
+    replace(
+        holdings,
+        "  return {\n    annualizedReturn: cagr(rets, { periodsPerYear }),",
+        """  const packed = periodsPerYear === 252 ? tryReport24(rets) : undefined;
+  if (packed) return {
+    annualizedReturn: packed.cagr,
+    volatility: packed.volatility,
+    maxDrawdown: packed.maxDrawdown,
+    sharpe: packed.sharpe,
+    sortino: packed.sortino,
+    calmar: packed.calmar,
+    ulcerIndex: ulcerIndex(rets),
+  };
+  return {
+    annualizedReturn: cagr(rets, { periodsPerYear }),""",
     )
     plateau = src / "portfolio/plateau.ts"
     replace(

@@ -2,15 +2,21 @@
 
 NanuQuant Blood tests whether financial statistics written in [Blood](https://github.com/anomalyco/blood) can speed up existing Python and TypeScript applications. The hybrid packages keep the original NanuQuant imports, validation and return types. Eligible calculations run in a native library on Linux or in WebAssembly from JavaScript. Unsupported cases use the upstream implementation.
 
-**Release status** — experimental, locally built candidates. The standalone rewrite still has [compatibility failures](pure/README.md). Use the hybrid builds for evaluation.
+## Production status and Blood before 1.0
+
+**Experimental. Use a staged rollout with an upstream rollback path.** [Blood v0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26) is early pre-alpha. The project offers no backward compatibility guarantee before 1.0 and [documents gaps in its ownership checker](https://github.com/anomalyco/blood#readme). The pinned release includes changes that can alter program behavior without a compile error. Preserving the Python and TypeScript APIs does not guarantee stable compiler behavior.
+
+- **Pin the toolchain and artifacts.** [Setup](setup.sh) verifies the compiler archive by SHA-256. Keep the native library and WASM module with their matching bindings. A compiler upgrade can require source changes. Rebuild both targets and rerun upstream tests, numerical parity, memory checks and benchmarks before promoting an upgrade.
+- **Validate on the destination.** We tested Linux x86-64 and Node. Browser performance, other operating systems and sustained concurrent production workloads remain unverified. The [standalone rewrite](pure/README.md) still fails compatibility tests. Only the hybrid packages are candidates for integration.
+- **Keep the original packages available.** Fallbacks cover recognized unsupported inputs and runtime availability. They cannot catch a silent numerical error or recover from a native process crash. Compare representative outputs against the pinned upstream versions in a separate process before switching traffic. On divergence, stop the rollout and restore the previous packages. [Rollout and rollback](docs/production.md).
 
 [Build and try the packages](docs/quickstart.md) · [Benchmark report](hybrid/RESULTS.md) · [Methods and raw data](hybrid/README.md) · [Dispatch rules](compat/README.md) · [Performance analysis](docs/performance.md)
 
 ## What changed for callers?
 
-The hybrid packages add [report24](docs/report24.md), which computes a full daily report in one Blood call. Existing scalar functions keep their signatures. Use the new function for a report so the metrics share validation, variance, drawdown and quantile work.
+The hybrid packages add [report24](docs/report24.md), which computes a full daily report in one Blood call. Existing scalar functions keep their signatures. In blood.4, eligible Python summaries, full reports and HTML reports use the fused path automatically. TypeScript walk-forward and efficient-frontier calculations reuse it for portfolio statistics. The benchmark below covers explicit report24 calls. It does not measure whole portfolio simulations.
 
-At ten million returns, one report took **213 ms in Python** and **494 ms in Node**, including input preparation. Each speedup compares the report with 24 calls in the original upstream package.
+In the blood.3 benchmark at ten million returns, one report took **213 ms in Python** and **494 ms in Node**, including input preparation. Each speedup compares the report with 24 calls in the original upstream package.
 
 | Package | Upstream | Hybrid scalar calls | Hybrid report24 | Speedup | Peak RSS, upstream → report24 |
 | --- | ---: | ---: | ---: | ---: | ---: |

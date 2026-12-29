@@ -11,6 +11,7 @@ METRICS = set(ORDER)
 
 
 def install_python(pkg):
+    install_reports(pkg)
     (pkg / "_report24.py").write_text(
         Path("compat/report24.py").read_text().replace("__METRICS__", repr(ORDER))
     )
@@ -122,3 +123,85 @@ def install_ts(src):
     )
     with (src / "index.ts").open("a") as f:
         f.write('\nexport { report24 } from "./report24";\n')
+
+
+def install_reports(pkg):
+    """Reuse a call-local report in the pinned summary and full report builders."""
+    path = pkg / "reports/metrics.py"
+    source = path.read_text()
+    functions = {
+        f.name: f for f in ast.parse(source).body if isinstance(f, ast.FunctionDef)
+    }
+    groups = {
+        "compute_returns_metrics",
+        "compute_risk_metrics",
+        "compute_performance_metrics",
+        "compute_distribution_metrics",
+    }
+    replacements = {}
+    seen = set()
+    for name in sorted(groups | {"metrics_summary", "full_metrics"}):
+        fn = functions[name]
+        original = ast.get_source_segment(source, fn)
+        if name in groups:
+            # Keep the public signature and delegate to a private implementation
+            # that can also take the shared result from full_metrics.
+            private = ast.parse(original).body[0]
+            private.name = "_" + name
+            private.args.kwonlyargs.append(ast.arg(arg="_packed"))
+            private.args.kw_defaults.append(ast.Constant(None))
+            args = ["returns"] + [f"{arg.arg}={arg.arg}" for arg in fn.args.kwonlyargs]
+            fn.body[1:] = ast.parse(f"return _{name}({', '.join(args)})").body
+            target = private
+        else:
+            start = "returns_metrics" if name == "full_metrics" else "result"
+            index = next(
+                i
+                for i, node in enumerate(fn.body)
+                if isinstance(node, ast.Assign)
+                and ast.unparse(node.targets[0]) == start
+            )
+            condition = "ppy == 252 and isinstance(rf,(int,float)) and rf == 0"
+            if name == "full_metrics":
+                condition += " and confidence == 0.95"
+            fn.body[index:index] = ast.parse(f"""
+from nanuquant._report24 import try_report24
+_packed = try_report24(returns) if {condition} else None
+""").body
+            target = fn
+        for node in ast.walk(target):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id in groups
+            ):
+                node.func.id = "_" + node.func.id
+                node.keywords.append(
+                    ast.keyword(
+                        arg="_packed", value=ast.Name(id="_packed", ctx=ast.Load())
+                    )
+                )
+            if isinstance(node, ast.Dict):
+                for i, value in enumerate(node.values):
+                    if (
+                        isinstance(value, ast.Call)
+                        and isinstance(value.func, ast.Name)
+                        and value.func.id in METRICS
+                    ):
+                        key = value.func.id
+                        if name in groups:
+                            seen.add(key)
+                        node.values[i] = ast.parse(
+                            f"_packed[{key!r}] if _packed is not None else {ast.unparse(value)}",
+                            mode="eval",
+                        ).body
+        updated = ast.unparse(fn)
+        if name in groups:
+            private.body = private.body[1:]
+            updated += "\n\n" + ast.unparse(private)
+        replacements[original] = updated
+    assert seen == METRICS, METRICS - seen
+    for original, updated in replacements.items():
+        assert source.count(original) == 1
+        source = source.replace(original, updated)
+    path.write_text(source)

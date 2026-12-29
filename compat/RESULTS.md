@@ -1,6 +1,6 @@
 # Compatibility and release decision
 
-The hybrid candidates are nanuquant 0.17.0+blood.3 and nanuquant-ts 3.2.0-blood.3. They keep the pinned API layer and enable Blood for eligible calls across all 24 benchmark metrics. Unsupported operations retain their original implementation. No consumer or registry was changed.
+The hybrid candidates are nanuquant 0.17.0+blood.4 and nanuquant-ts 3.2.0-blood.4. They keep the pinned API layer and enable Blood for eligible calls across all 24 benchmark metrics. Unsupported operations retain their original implementation. No consumer or registry was changed.
 
 See the [installed package benchmark](../hybrid/RESULTS.md) before a staged consumer trial. Use report24 for a complete report. If only Sharpe is needed, NANUQUANT_BLOOD_SHARPE=0 keeps it on Polars and disables report fusion. The earlier candidate measured a slowdown there. The strongest existing use cases are rolling price drawdown on Linux and eligible plateau sweeps in WASM. The standalone kernel timings do not measure the validation and conversion costs of these packages.
 
@@ -23,8 +23,8 @@ The build stages copies in .work and rejects changes to the pinned upstream sour
 
 ```sh
 uv venv .work/demo --python 3.12
-uv pip install --python .work/demo/bin/python dist/compat/nanuquant-0.17.0+blood.3-*.whl
-npm install --prefix .work/demo-js "$PWD"/dist/compat/nanuquant-ts-3.2.0-blood.3.tgz
+uv pip install --python .work/demo/bin/python dist/compat/nanuquant-0.17.0+blood.4-*.whl
+npm install --prefix .work/demo-js "$PWD"/dist/compat/nanuquant-ts-3.2.0-blood.4.tgz
 ```
 
 The [dispatch rules](README.md) explain which operations use Blood. The native installation has the original Python dependencies. The npm bundle embeds the WASM bytes and instantiates them lazily. Its ESM entry grew to about 819 KiB uncompressed. No browser or non-Linux deployment was tested.
@@ -33,9 +33,11 @@ The [dispatch rules](README.md) explain which operations use Blood. The native i
 
 The installed wheel passed 1,861 tests, including market fixtures and eager and lazy Polars indicators. One period-one sample deviation test skips an undefined quantity. TypeScript type checking passed. The staged TypeScript sources passed 1,856 tests. Five external Composer validation tests skipped without credentials. Installed npm smoke tests compare public exports and structured results with the pinned reference, check ESM and CommonJS WASM activation and cover HRP fallback. The installed wheel test observes actual native calls and the constant-series fallback. These totals include upstream implementations.
 
-The wheel matches 183 public Python names and their inspectable signatures. The installed ESM and CommonJS modules each expose the 253 upstream runtime names plus report24. Both declaration files preserve the upstream declarations, with an additional report24 function and associated types. The checks intercept native calls and WASM exports for all [24 metrics](../scale24/metrics.json), compare values, exercise edge cases, and simulate unavailable runtimes. Python checks also rerun all 24 with Blood disabled. Sharpe and Sortino use upstream risk-free alignment before dispatch so explicit excess returns take the same numerical path.
+The wheel adds report24 and matches 183 public Python names and their inspectable signatures. The installed ESM and CommonJS modules each expose the 253 upstream runtime names plus report24. Both declaration files preserve the upstream declarations, with an additional report24 function and associated types. The checks intercept native calls and WASM exports for all [24 metrics](../scale24/metrics.json), compare values, exercise edge cases, and simulate unavailable runtimes. Python checks also rerun all 24 with Blood disabled. Sharpe and Sortino use upstream risk-free alignment before dispatch so explicit excess returns take the same numerical path.
 
 The installed npm package matched the upstream sweep on 2,000 sampled points from 1,002,500,000 possible configurations. This checks the sampled planner and results. It does not time a billion evaluations.
+
+Installed reports are checked against a separate pinned Python process and the original TypeScript module. Tests trace native dispatch through summaries, full reports and HTML generation, plus WASM dispatch through walk-forward and efficient-frontier calculations. Nondefault settings are checked separately.
 
 ## Historical performance measurements
 

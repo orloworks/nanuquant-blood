@@ -121,11 +121,11 @@ for (const api of [candidate, cjs]) {
     [-1, 0.01, 0.02, -0.03],
   ])
     compare(api.report24(edge), expectedReport(edge));
-  const mutable = new Float64Array([0.03,-0.015,0.01,-0.01,0.005]);
+  const mutable = new Float64Array([0.03, -0.015, 0.01, -0.01, 0.005]);
   const first = api.report24(mutable);
-  mutable[0] = .07;
-  compare(api.report24(mutable),expectedReport(Array.from(mutable)));
-  assert.equal(first.best, .03);
+  mutable[0] = 0.07;
+  compare(api.report24(mutable), expectedReport(Array.from(mutable)));
+  assert.equal(first.best, 0.03);
   for (const name of names) {
     const key =
       name === "var"
@@ -185,3 +185,44 @@ assert.equal(sampled.grid.length, 2000);
 assert.equal(sampled.sampled, true);
 compare(sampled, reference.runPlateauSweep(large, x));
 console.log("2,000 reproducibly sampled points from 1,002,500,000 matched");
+
+for (const api of [candidate, cjs]) {
+  for (const periodsPerYear of [252, 52]) {
+    const options = { trainDays: 252, testDays: 63, periodsPerYear };
+    const weights = () => [0.25, 0.25, 0.25, 0.25];
+    observed.length = 0;
+    compare(
+      api.runWalkForward(x, weights, options),
+      reference.runWalkForward(x, weights, options),
+    );
+    assert.equal(observed.includes("report24"), periodsPerYear === 252);
+  }
+}
+console.log(
+  "Walk-forward reports matched upstream defaults and custom annualization",
+);
+
+const frontierArgs = [
+  x,
+  {
+    maxIterations: 100,
+    tolerance: 1e-7,
+    initialStep: 0.05,
+    restarts: 1,
+    seed: 17,
+  },
+  {
+    nPoints: 8,
+    covarianceMethod: "sample",
+    riskAxis: "volatility",
+    minWeight: 0,
+    maxWeight: 1,
+  },
+];
+const frontier = reference.generateEfficientFrontier(...frontierArgs);
+for (const api of [candidate, cjs]) {
+  observed.length = 0;
+  compare(api.generateEfficientFrontier(...frontierArgs), frontier);
+  assert.ok(observed.includes("report24"));
+}
+console.log("Efficient frontier metrics and allocations matched upstream");

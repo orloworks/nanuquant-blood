@@ -6,6 +6,8 @@ This benchmark measures two ways to migrate. Existing callers can replace the pa
 
 ## Reproduce
 
+The archived measurements use blood.3. Rebuilding from the current checkout evaluates blood.4 with automatic report integration. To reproduce the original implementation, use Git revision `7245bb3`.
+
 From a clean checkout with the [build prerequisites](../docs/quickstart.md), run the following command. It writes to this directory, so save any earlier measurements first.
 
 ```sh

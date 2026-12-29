@@ -26,6 +26,15 @@ def report24(returns: pl.Series | np.ndarray) -> dict[str, float]:
         series = returns
     else:
         raise TypeError("expected a Polars Series or NumPy array")
+    packed = try_report24(series)
+    if packed is not None:
+        return packed
+    return {name: getattr(nq, name)(series) for name in _names}
+
+
+def try_report24(series):
+    if not isinstance(series, pl.Series):
+        return None
     config = get_config()
     if (
         config.ddof == 1
@@ -57,4 +66,4 @@ def report24(returns: pl.Series | np.ndarray) -> dict[str, float]:
                     return dict(zip(_names, work[:24].tolist(), strict=True))
                 if status != 0:
                     raise RuntimeError("Blood report failed")
-    return {name: getattr(nq, name)(series) for name in _names}
+    return None

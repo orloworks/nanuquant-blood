@@ -10,7 +10,7 @@ import nanuquant as nq
 
 label, mode, warm, reps = sys.argv[1:]
 a = np.fromfile(f".work/scale24/{label}.bin", dtype="<f8")
-assert nq.__version__ == "0.17.0+blood.3"
+assert nq.__version__ == "0.17.0+blood.4"
 
 if int(warm) == 0:
     from nanuquant import _blood

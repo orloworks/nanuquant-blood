@@ -21,7 +21,7 @@ The following example uses daily fractional returns. A value of 0.01 represents 
 
 ```sh
 uv venv .work/demo --python 3.12
-uv pip install --python .work/demo/bin/python dist/compat/nanuquant-0.17.0+blood.3-*.whl
+uv pip install --python .work/demo/bin/python dist/compat/nanuquant-0.17.0+blood.4-*.whl
 .work/demo/bin/python - <<'PY'
 import polars as pl
 import nanuquant as nq
@@ -37,7 +37,7 @@ Set `NANUQUANT_BLOOD=0` to run upstream calculations inside the wheel, or `NANUQ
 ## JavaScript and TypeScript
 
 ```sh
-npm install --prefix .work/demo-js "$PWD"/dist/compat/nanuquant-ts-3.2.0-blood.3.tgz
+npm install --prefix .work/demo-js "$PWD"/dist/compat/nanuquant-ts-3.2.0-blood.4.tgz
 (
   cd .work/demo-js
   node --input-type=module <<'JS'

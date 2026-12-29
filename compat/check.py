@@ -12,9 +12,10 @@ import nanuquant as nq
 import numpy as np
 import polars as pl
 from nanuquant import _blood, indicators
+from nanuquant.reports import full_metrics, metrics_summary, generate_html_report
 
 assert "site-packages" in Path(nq.__file__).parts
-assert nq.__version__ == "0.17.0+blood.3"
+assert nq.__version__ == "0.17.0+blood.4"
 prices = pl.Series("close", [100.0, 90.0, 110.0, 88.0])
 with patch.object(_blood, "compute", wraps=_blood.compute) as compute:
     assert abs(nq.sharpe(pl.Series([0.01, 0.0, -0.01]))) < 1e-12
@@ -159,3 +160,59 @@ with patch.object(
         nq.report24(mutable)
     missing = pl.Series([0.03, None, -0.015, 0.01, -0.01])
     assert nq.report24(missing)["best"] == 0.03
+
+# Existing consumer calls must use the fused result without changing report shape.
+
+
+def compare_report(actual, expected):
+    if isinstance(expected, dict):
+        assert list(actual) == list(expected)
+        for key in expected:
+            compare_report(actual[key], expected[key])
+    elif expected is None:
+        assert actual is None
+    else:
+        np.testing.assert_allclose(
+            actual, expected, rtol=1e-9, atol=1e-12, equal_nan=True
+        )
+
+
+sample = x.head(504)
+for report in (metrics_summary, full_metrics):
+    for settings in ({}, {"periods_per_year": 52}, {"risk_free_rate": 0.02}):
+        with patch.dict(os.environ, NANUQUANT_BLOOD="0"):
+            expected = report(sample, sample.reverse(), **settings)
+        with patch.object(_blood._lib, "nq_report24", wraps=fn) as invoke:
+            actual = report(sample, sample.reverse(), **settings)
+            assert invoke.call_count == (0 if settings else 1)
+        if report is full_metrics:
+            actual, expected = actual.to_dict(), expected.to_dict()
+        compare_report(actual, expected)
+print(
+    "Existing full reports and summaries matched, including benchmark and custom settings"
+)
+
+# A separate interpreter ensures a real upstream import and independent report assembly.
+original = subprocess.check_output(
+    [
+        sys.executable,
+        "-I",
+        "-c",
+        """
+import sys,json,numpy as np,polars as pl
+sys.path.insert(0,'.work/py')
+from nanuquant.reports import full_metrics,metrics_summary
+x=pl.Series(np.random.default_rng(42).normal(.0004,.015,504))
+print(json.dumps([full_metrics(x).to_dict(),metrics_summary(x)]))
+""",
+    ],
+    text=True,
+)
+expected_full, expected_summary = json.loads(original)
+compare_report(full_metrics(sample).to_dict(), expected_full)
+compare_report(metrics_summary(sample), expected_summary)
+
+with patch.object(_blood._lib, "nq_report24", wraps=fn) as invoke:
+    assert "<html" in generate_html_report(sample)
+    invoke.assert_called_once()
+print("Pinned Python reports matched and HTML dispatch passed")

@@ -2,7 +2,7 @@
 
 The hybrid packages add `report24` alongside the existing functions. Use it for a daily report at the default settings. For a single metric, keep the individual call. Calling 24 functions separately still runs 24 calls. The packages never cache results by array identity, so changes to an input between calls are visible.
 
-Follow the [build and installation guide](quickstart.md) to install the blood.3 candidates.
+Follow the [build and installation guide](quickstart.md) to install the blood.4 candidates.
 
 ## Python
 
