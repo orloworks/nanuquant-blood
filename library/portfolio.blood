@@ -1,0 +1,283 @@
+namespace risk
+
+priv fn allocation(x: [f64], y: [f64], columns: u64, op: u32, q: f64, r: f64, mut z: [f64]) -> i32 {
+    if columns == 0 || x.len()%columns != 0 { return -2 }
+    let n = x.len()/columns
+    if n == 0 || z.len() < 3*n+columns+1 { return -2 }
+    if op == 200 || op == 201 {
+        if n != columns { return -2 }
+        if op == 201 {
+            for i in 0..n {
+                let v = x[i*n+i]
+                z[i] = if v <= 0.0 || std.f64.sqrt(v*r) < q { 1.0 } else { 0.0 }
+            }
+            return 1
+        }
+        for i in 0..n { z[i] = 1.0/n.to_f64() }
+        for k in 0..100 {
+            let variance = 0.0
+            for i in 0..n {
+                let v = 0.0
+                for j in 0..n { v += x[i*n+j]*z[j] }
+                z[n+i] = v
+                variance += z[i]*v
+            }
+            if variance <= 0.0 {
+                for i in 0..n { z[i] = 1.0/n.to_f64() }
+                return 1
+            }
+            let vol = std.f64.sqrt(variance)
+            let total = 0.0
+            for i in 0..n {
+                let contribution = z[i]*z[n+i]/vol
+                z[n+i] = if contribution > 0.0 { z[i]*(vol/n.to_f64()/contribution) } else { z[i] }
+                total += z[n+i]
+            }
+            let maxdiff: f64 = 0.0
+            for i in 0..n {
+                let v = z[n+i]/total
+                let diff = std.f64.abs(v-z[i])
+                if diff > maxdiff { maxdiff = diff }
+                z[i] = v
+            }
+            if maxdiff < 1e-8 { break }
+        }
+        return 1
+    }
+    if op == 204 {
+        if y.len()%n != 0 { return -2 }
+        z[0] = 1.0
+        for t in 0..columns {
+            let row = if t < y.len()/n { t } else if y.len() == 0 { 0 } else { y.len()/n-1 }
+            let value = 0.0
+            if y.len() > 0 {
+                for j in 0..n { value += y[row*n+j]*x[j*columns+t] }
+            }
+            z[t+1] = z[t]*(1.0+value)
+        }
+        return 1
+    }
+    if y.len() != n { return -2 }
+    let count: u64 = 0
+    let offset = columns
+    for i in 0..n { z[offset+i] = 0.0
+        z[offset+n+i] = 0.0 }
+    let port_mean = 0.0
+    for t in 0..columns {
+        let valid = true
+        let total = 0.0
+        for i in 0..n {
+            if op == 202 && y[i] == 0.0 { continue }
+            let v = x[i*columns+t]
+            if v != v { valid = false
+                break }
+            total += v*y[i]
+        }
+        if !valid { continue }
+        z[count] = total
+        count += 1
+        if op == 203 {
+            let d = total-port_mean
+            port_mean += d/count.to_f64()
+            for i in 0..n {
+                let v = x[i*columns+t]
+                z[offset+i] += (v-z[offset+i])/count.to_f64()
+                z[offset+n+i] += d*(v-z[offset+i])
+            }
+        }
+    }
+    if op == 202 { return (count+1).to_i32() }
+    if count < 2 { return -2 }
+    let variance = 0.0
+    for i in 0..n {
+        z[offset+2*n+i] = z[offset+n+i]/(count-1).to_f64()
+        variance += y[i]*z[offset+2*n+i]
+    }
+    let vol = if variance > 0.0 { std.f64.sqrt(variance) } else { 0.0 }
+    for i in 0..n {
+        z[i] = div0(z[offset+2*n+i],vol)
+        z[n+i] = if vol == 0.0 { 1.0/n.to_f64() } else { y[i]*z[i]/vol }
+    }
+    z[2*n] = vol
+    1
+}
+
+priv fn overlay(x: [f64], op: u32, p: f64, q: f64, r: f64, mut z: [f64]) -> i32 {
+    let n = x.len()
+    if z.len() < 3 { return -2 }
+    if op == 205 || op == 206 {
+        let decay = if q > 0.0 { std.f64.pow(0.5,1.0/q) } else { 0.0 }
+        let total = 0.0
+        let win = 0.0
+        let loss = 0.0
+        let up = 0.0
+        let down = 0.0
+        let weight: f64 = 1.0
+        for i in 0..n {
+            let v = x[n-i-1]
+            if v > 0.0 { win += weight
+                up += weight*v }
+            if v < 0.0 { loss += weight
+                down -= weight*v }
+            total += weight
+            weight *= decay
+        }
+        z[0] = if op == 205 { div0(win,total) } else { div0(div0(up,win),div0(down,loss)) }
+        return 1
+    }
+    if op == 207 {
+        let high: f64 = 0.0
+        for v in x { if v > high { high = v } }
+        let dd = if high > 0.0 { (high-x[n-1])/high } else { 0.0 }
+        let raw = (dd-q)/(if r-q > 1e-12 { r-q } else { 1e-12 })
+        z[0] = if raw > 1.0 { 1.0 } else if raw < 0.0 { 0.0 } else { raw }
+        z[1] = dd
+        return 1
+    }
+    if op == 208 {
+        let short: f64 = 0.0
+        let long: f64 = 0.0
+        if n >= 252 {
+            for w in [60u64,252u64] {
+                let sum = 0.0
+                for j in (n-w)..n { sum += x[j] }
+                let ratio = div0(sum/w.to_f64()-r/p,sample_sd(x,n-w,w,w))*std.f64.sqrt(p)
+                if w == 60 { short = ratio } else { long = ratio }
+            }
+        }
+        let raw = if long > 0.0 { 1.0-short/long } else { 0.0 }
+        z[0] = if raw < 0.0 { 0.0 } else if raw > 1.0 { 1.0 } else { raw }
+        z[1] = short
+        z[2] = long
+        return 1
+    }
+    if n == 0 { return -1 }
+    if op == 209 { z[0] = x[0]-max_sharpe(q,r*r)
+        return 1 }
+    if op == 210 {
+        let prob = x[0]
+        let t = std.f64.sqrt(-2.0*std.f64.ln(if prob < 0.5 { prob } else { 1.0-prob }))
+        let value = t-(2.515517+0.802853*t+0.010328*t*t)/(1.0+1.432788*t+0.189269*t*t+0.001308*t*t*t)
+        z[0] = if prob == 0.5 { 0.0 } else if prob <= 0.0 { -std.f64.INFINITY } else if prob >= 1.0 { std.f64.INFINITY } else if prob < 0.5 { -value } else { value }
+        return 1
+    }
+    if op == 211 { z[0] = if q == 0.0 { r } else { x[0]/q }
+        return 1 }
+    if !(q > 0.0 && q < 1.0) { return -2 }
+    let size = n.to_f64()
+    let sum = 0.0
+    let lowest = x[0]
+    for i in 0..n {
+        if x[i] < lowest { lowest = x[i] }
+        sum += x[i]
+        z[i] = x[i]
+    }
+    let mean = sum/size
+    let sd = if n > 1 { sample_sd(x,0,n,n) } else { 0.0 }
+    if op == 212 {
+        let skew = extra(mut z,n,40,mean,sd,0.0,lowest,0.0,0.0,0.0,0.0,1.0,0.0)
+        let kurt = extra(mut z,n,41,mean,sd,0.0,lowest,0.0,0.0,0.0,0.0,1.0,0.0)
+        let a = normal_ppf(1.0-q)
+        let adj = a+(a*a-1.0)*skew/6.0+(a*a*a-3.0*a)*kurt/24.0-(2.0*a*a*a-5.0*a)*skew*skew/36.0
+        z[0] = if n == 1 { 0.0 } else if sd == 0.0 { mean } else { mean+sd*adj }
+        return 1
+    }
+    if n < 10 { return -2 }
+    let alpha = 1.0-q
+    let count: f64 = 0.0
+    for v in x { if v == lowest { count += 1.0 } }
+    if count/size >= alpha { z[0] = lowest
+        return 1 }
+    let lo: f64 = 0.0
+    let hi = 1.0/sd
+    let searching = true
+    for step in 0..180 {
+        let t = if searching { hi } else { (hi+lo)*0.5 }
+        let total = 0.0
+        let weighted = 0.0
+        for v in x {
+            let w = std.f64.exp(t*(lowest-v))
+            total += w
+            weighted += w*(lowest-v)
+        }
+        let cost = std.f64.ln(total/size)-std.f64.ln(alpha)
+        z[0] = lowest-cost/t
+        if t*weighted/total < cost {
+            lo = t
+            if searching { hi *= 2.0 }
+        } else {
+            searching = false
+            hi = t
+        }
+        if !searching && hi-lo <= 1e-15*hi { break }
+    }
+    1
+}
+
+priv fn clip(v: f64) -> f64 {
+    if !(v > 0.0 && v < std.f64.INFINITY) { 0.0 } else if v > 1.0 { 1.0 } else { v }
+}
+
+priv fn cash_overlay(x: [f64], q: f64, profile: f64, mut z: [f64]) -> i32 {
+    if x.len() != 4 { return -2 }
+    let score = std.f64.pow(clip(x[0])*clip(x[1])*clip(x[2]),1.0/3.0)
+    let a = score*(0.5+profile*0.15)
+    let b = clip(x[3])*(if profile > 0.0 { 0.85 } else if profile < 0.0 { 0.6 } else { 0.75 })
+    let raw = if a > b { a } else { b }
+    z[0] = if raw > clip(q) { clip(q) } else { raw }
+    z[1] = score
+    z[2] = if raw == 0.0 { 0.0 } else if a >= b { 1.0 } else { 2.0 }
+    1
+}
+
+// Return the score minimized by the portfolio optimizer.
+priv fn objective(x: [f64], id: f64, mut z: [f64]) -> i32 {
+    if !natural(id) || id > 10.0 || z.len() < 10 { return -2 }
+    let k = id.to_u64()
+    let ops: [u32;11] = [7,4,3,1,19,47,48,147,163,18,163]
+    let op = ops[k]
+    let rc = if op == 163 { drawdowns(x,op,0.0,mut z) } else if op == 147 { statistics(x,x,op,252.0,0.0,0.0,mut z) } else { scalar(x,op,252.0,0.0,0.0,mut z) }
+    if rc != 1 { return rc }
+    let score = if k == 8 { -z[3] } else if k == 10 { z[2] } else if k == 3 || k == 9 { z[0] } else { -z[0] }
+    z[0] = if score != score || score > 1e12 { 1e12 } else if score < -1e12 { -1e12 } else { score }
+    1
+}
+
+priv fn metric_tilt(x: [f64], y: [f64], op: u32, t: u64, strength: f64, temperature: f64, mut z: [f64]) -> i32 {
+    let n = y.len()
+    if t == 0 || n == 0 || n*t != x.len() || z.len() < t+n+10 || temperature <= 0.0 { return -2 }
+    let offset = t+10
+    let best = -std.f64.INFINITY
+    for i in 0..n {
+        let row = x[i*t..(i+1)*t]
+        let score = 0.0
+        if op == 244 {
+            if overlay(row,205,252.0,63.0,0.0,mut z) != 1 { return -2 }
+            score = z[0]
+            if overlay(row,206,252.0,63.0,0.0,mut z) != 1 { return -2 }
+            if z[0] > 0.0 { score *= z[0] }
+        } else {
+            let id: u32 = if op == 241 { 4 } else if op == 242 { 5 } else { 19 }
+            if scalar(row,id,252.0,0.0,0.0,mut z) != 1 { return -2 }
+            score = z[0]
+        }
+        if score == std.f64.INFINITY { score = 1e6 }
+        if score != score { score = 0.0 }
+        z[offset+i] = score
+        if score >= 0.0 && score > best { best = score }
+    }
+    let total = 0.0
+    for i in 0..n {
+        let v = z[offset+i]
+        z[i] = if best < 0.0 { 1.0 } else if v < 0.0 { 0.0 } else { std.f64.exp((v-best)/temperature) }
+        total += z[i]
+    }
+    let sum = 0.0
+    let q = clip(strength)
+    for i in 0..n {
+        z[i] = (1.0-q)*y[i]+q*z[i]/total
+        sum += z[i]
+    }
+    for i in 0..n { z[i] = if sum > 0.0 { z[i]/sum } else { 1.0/n.to_f64() } }
+    1
+}

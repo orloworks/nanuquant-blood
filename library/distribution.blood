@@ -1,0 +1,171 @@
+namespace risk
+
+priv fn distribution(x: [f64], y: [f64], op: u32, p: f64, q: f64, r: f64, mut z: [f64]) -> i32 {
+    if z.len() < 11 { return -2 }
+    if op == 177 {
+        if x.len() != 1 || p < 0.0 { return -2 }
+        let w = if p >= 252.0 { 1.0 } else { std.f64.sqrt(p/252.0) }
+        let n = if q < 2.0 { 2.0 } else { q }
+        let v = x[0]
+        let distance = r*w*std.f64.sqrt(1.0+1.5625/n+v*v/(w*w*2.0*(n-1.0)))
+        z[0] = v-distance
+        z[1] = v+distance
+        return 1
+    }
+    let n: u64 = 0
+    let sum = 0.0
+    let wins: f64 = 0.0
+    for v in x {
+        if !(std.f64.abs(v) < std.f64.INFINITY) { continue }
+        sum += v
+        if v > 0.0 { wins += 1.0 }
+        z[n] = v
+        n += 1
+    }
+    if n == 0 {
+        if op == 172 {
+            for i in 0..11 { z[i] = 0.0 }
+            return 1
+        }
+        if op == 173 { return 1 }
+        return -1
+    }
+    let size = n.to_f64()
+    let mean = sum/size
+    let sd = if n > 1 { sample_sd(z,0,n,n) } else { 0.0 }
+    let skew = extra(mut z,n,40,mean,sd,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0.0)
+    let kurt = extra(mut z,n,41,mean,sd,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0.0)
+    sort_values(mut z,n)
+    let lo = z[0]
+    let hi = z[n-1]
+    let med = quant(z,n,0.5)
+    let iqr = quant(z,n,0.75)-quant(z,n,0.25)
+    if op == 172 {
+        let left = quant(z,n,0.05)
+        let right = quant(z,n,0.95)
+        z[0] = mean
+        z[1] = sd
+        z[2] = lo
+        z[3] = hi
+        z[4] = size
+        z[5] = med
+        z[6] = left
+        z[7] = right
+        z[8] = wins/size
+        z[9] = if lo == hi { 0.0 } else { skew }
+        z[10] = if lo == hi { 0.0 } else { kurt }
+        return 1
+    }
+    if op == 173 {
+        if !(q >= 1.0 && q <= 1000000.0 && q == std.f64.floor(q)) { return -2 }
+        let bins: u64 = if hi == lo { 1 } else { q.to_u64() }
+        if z.len() < bins*5 { return -2 }
+        let width = if hi == lo { 1.0 } else { (hi-lo)/q }
+        let base = if hi == lo { lo-0.5 } else { lo }
+        for i in 0..bins {
+            let left = base+i.to_f64()*width
+            z[i*5] = left
+            z[i*5+1] = left+width
+            z[i*5+2] = left+width*0.5
+            z[i*5+3] = 0.0
+        }
+        for v in x {
+            if !(std.f64.abs(v) < std.f64.INFINITY) { continue }
+            let index = if v <= base { 0 } else { std.f64.ceil((v-base)/width).to_u64()-1 }
+            if index >= bins { index = bins-1 }
+            z[5*index+3] += 1.0
+        }
+        for i in 0..bins { z[5*i+4] = z[5*i+3]/size }
+        return (bins+1).to_i32()
+    }
+    if op == 174 {
+        let count: u64 = if y.len() > 0 { y.len() } else { 512 }
+        if z.len() < count*2 { return -2 }
+        let spread = if iqr > 0.0 && iqr/1.34 < sd { iqr/1.34 } else { sd }
+        let h = if q > 0.0 { q } else { 0.9*spread*std.f64.pow(size,-0.2) }
+        for i in 0..count {
+            let point = if y.len() > 0 { y[i] } else { lo-3.0*h+(hi-lo+6.0*h)*i.to_f64()/511.0 }
+            let density = 0.0
+            for v in x {
+                if !(std.f64.abs(v) < std.f64.INFINITY) { continue }
+                let d = (v-point)/h
+                density += std.f64.exp(-d*d*0.5)
+            }
+            z[i] = point
+            z[i+count] = density/(size*h*std.f64.sqrt(2.0*std.f64.PI))
+        }
+        return 1
+    }
+    let robust = std.f64.abs(skew) > 1.0 || kurt > 3.0
+    if op == 175 {
+        z[0] = if n >= 10 && hi != lo { skew } else { std.f64.NAN }
+        z[1] = if n >= 10 && hi != lo { kurt } else { std.f64.NAN }
+        z[2] = if std.f64.abs(z[0]) > 1.0 { 1.0 } else { 0.0 }
+        z[3] = if z[1] > 3.0 { 1.0 } else { 0.0 }
+        return 1
+    }
+    if op == 176 {
+        let weight = if p >= 252.0 { 1.0 } else { std.f64.sqrt(p/252.0) }
+        let scale = if robust { iqr/1.35 } else { sd }
+        z[0] = if size < 10.0 || scale < 1e-6 { std.f64.NAN } else { weight*(q-med)/scale }
+        return 1
+    }
+    -2
+}
+
+priv fn worst_periods(x: [f64], width: f64, count: f64, mut out: [f64]) -> i32 {
+    if !(width >= 1.0 && width <= 2147483647.0 && count >= 1.0 && count <= 2147483647.0) { return -2 }
+    let w = width.to_u64()
+    let n = x.len()
+    if w > n { return 1 }
+    if out.len() < n*5 { return -2 }
+    for i in 0..n { out[n+i] = 0.0 }
+    for start in 0..=(n-w) {
+        let product: f64 = 1.0
+        let ruined = false
+        for j in start..(start+w) {
+            product *= 1.0+x[j]
+            if x[j] <= -1.0 { ruined = true }
+        }
+        out[start] = if ruined && product == product { -1.0 } else { product-1.0 }
+    }
+    let used: u64 = 0
+    for k in 0..count.to_u64() {
+        let min = std.f64.INFINITY
+        let pick = n
+        for i in 0..=(n-w) {
+            if out[i] < min && out[n+i] == 0.0 {
+                min = out[i]
+                pick = i
+            }
+        }
+        if pick == n { break }
+        let from = if pick >= w { pick+1-w } else { 0 }
+        for i in from..(pick+w) { out[n+i] = 1.0 }
+        out[2*n+k*3] = pick.to_f64()
+        out[2*n+k*3+1] = (pick+w-1).to_f64()
+        out[2*n+k*3+2] = min
+        used += 1
+    }
+    for i in 0..(used*3) { out[i] = out[2*n+i] }
+    (used+1).to_i32()
+}
+
+priv fn iqr_outliers(x: [f64], mut z: [f64]) -> i32 {
+    let n: u64 = 0
+    for v in x {
+        if v == v { z[n] = v
+            n += 1 }
+    }
+    if n == 0 { return 1 }
+    sort_values(mut z,n)
+    let a = z[(n+1)/4]
+    let b = z[(3*n-1)/4]
+    let span = 1.5*(b-a)
+    let count: u64 = 0
+    for v in x {
+        if v < a-span || v > b+span { z[count] = v
+            count += 1 }
+    }
+    (count+1).to_i32()
+}

@@ -1,0 +1,112 @@
+namespace risk
+
+// Each schedule row contains the rebalance day followed by one weight per
+// sleeve. A decision made at the open uses only earlier observations.
+priv fn simulate_cash(x: [f64], y: [f64], t: u64, op: u32, cap: f64, profile: f64, mut z: [f64]) -> i32 {
+    if t == 0 || x.len()%t != 0 { return -2 }
+    let n = x.len()/t
+    if n == 0 || y.len()%(n+1) != 0 || z.len() < 12*t+2*n+32 { return -2 }
+    let schedule = y.len()/(n+1)
+    for i in 0..schedule {
+        if !natural(y[i*(n+1)]) || (i > 0 && y[i*(n+1)] <= y[(i-1)*(n+1)]) { return -2 }
+    }
+    let base: [f64;1] = [252.0]
+    if portfolio_signals(x,base,t,250,60.0,0.94,mut z) != 1 { return -2 }
+    let hist = t*3
+    let output = t*4
+    let profiles: u64 = if op == 256 { 3 } else { 1 }
+    let weights: [f64;3] = [1.0,0.0,-1.0]
+    for k in 0..profiles {
+        let policy = if profiles == 1 { profile } else { weights[k] }
+        let a = output+k*2*(t+1)
+        let b = a+t+1
+        z[a] = 1.0
+        z[b] = 1.0
+        let next: u64 = 0
+        let count: u64 = 0
+        let cash = 0.0
+        let high: f64 = 1.0
+        for day in 0..t {
+            if next < schedule && y[next*(n+1)] == day.to_f64() {
+                next += 1
+                if day >= 252 {
+                    let positive: f64 = 0.0
+                    let seen: f64 = 0.0
+                    for i in 0..n {
+                        let sum = 0.0
+                        let valid = false
+                        for j in day-20..day {
+                            let v = x[i*t+j]
+                            if v == v { valid = true
+                                sum += v }
+                        }
+                        if valid { seen += 1.0 }
+                        if sum > 0.0 { positive += 1.0 }
+                    }
+                    let breadth = if seen > 0.0 { clip(1.0-2.0*positive/seen) } else { 0.0 }
+                    let decay = 0.0
+                    if count >= 252 {
+                        let short = 0.0
+                        let long = 0.0
+                        for w in [60u64,252u64] {
+                            let sum = 0.0
+                            for j in count-w..count { sum += z[hist+j] }
+                            let v = div0(sum/w.to_f64(),sample_sd(z,hist+count-w,w,w))
+                            if w == 60 { short = v } else { long = v }
+                        }
+                        if long > 0.0 { decay = clip(1.0-short/long) }
+                    }
+                    let brake = clip(((high-z[b+day])/high-0.05)/0.2)
+                    let score = std.f64.pow(z[3*day]*decay*breadth,1.0/3.0)
+                    let endog = score*(0.5+policy*0.15)
+                    let dd = brake*(if policy > 0.0 { 0.85 } else if policy < 0.0 { 0.6 } else { 0.75 })
+                    cash = if dd > endog { dd } else { endog }
+                    if cash > clip(cap) { cash = clip(cap) }
+                }
+            }
+            let r = 0.0
+            if next > 0 {
+                for i in 0..n {
+                    let w = y[(next-1)*(n+1)+1+i]
+                    if w != 0.0 { r += w*x[i*t+day] }
+                }
+            }
+            if r == r {
+                z[hist+count] = r
+                count += 1
+            } else { r = 0.0 }
+            z[a+day+1] = z[a+day]*(1.0+r*(1.0-cash))
+            z[b+day+1] = z[b+day]*(1.0+r)
+            if z[b+day+1] > high { high = z[b+day+1] }
+        }
+    }
+    for i in 0..profiles*2*(t+1) { z[i] = z[output+i] }
+    1
+}
+
+priv fn diagnostics(x: [f64], y: [f64], mut z: [f64]) -> i32 {
+    let n = x.len()
+    if y.len() != 0 && n != y.len() || z.len() < n+3 { return -2 }
+    z[0] = 0.0
+    z[1] = 0.0
+    z[2] = if n == 0 { 0.0 } else { (n-1).to_f64() }
+    if n < 2 || !(x[0] > 0.0 && x[0] < std.f64.INFINITY) { return 4 }
+    let growth: f64 = 1.0
+    let prev = x[0]
+    let used: u64 = 3
+    for i in 1..n {
+        let v = x[i]
+        let end = v-(if y.len() == 0 { 0.0 } else { y[i] })
+        if !(std.f64.abs(v) < std.f64.INFINITY) || !(prev > 0.0) || !(end > 0.0 && end < std.f64.INFINITY) {
+            z[used] = i.to_f64()
+            used += 1
+            if v > 0.0 && v < std.f64.INFINITY && std.f64.abs(end) < std.f64.INFINITY && (prev > 0.0 || end > 0.0) { prev = v }
+            continue
+        }
+        growth *= end/prev
+        z[1] += 1.0
+        prev = v
+    }
+    z[0] = if std.f64.abs(growth) < std.f64.INFINITY { growth-1.0 } else { 0.0 }
+    (used+1).to_i32()
+}

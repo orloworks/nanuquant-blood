@@ -1,0 +1,315 @@
+namespace risk
+
+// SplitMix64 and xoshiro128** (Blackman and Vigna, public domain).
+// Use one independent stream per path, as in nanuquant/_rng.py.
+priv fn mix(seed: u64, i: u64) -> u64 {
+    let z = seed.wrapping_add((i+1).wrapping_mul(0x9e3779b97f4a7c15))
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9)
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb)
+    z ^ (z >> 31)
+}
+
+priv fn stream(seed: u64, i: u64) -> [u64;4] {
+    let root = mix(seed,i)
+    let a = mix(root,0)
+    let b = mix(root,1)
+    [a & 0xffffffff,a >> 32,b & 0xffffffff,b >> 32]
+}
+
+priv fn draw(mut s: [u64;4]) -> u64 {
+    let v = (s[1]*5) & 0xffffffff
+    let result = (((v << 7) | (v >> 25))*9) & 0xffffffff
+    let t = (s[1] << 9) & 0xffffffff
+    s[2] = s[2] ^ s[0]
+    s[3] = s[3] ^ s[1]
+    s[1] = s[1] ^ s[2]
+    s[0] = s[0] ^ s[3]
+    s[2] = s[2] ^ t
+    s[3] = ((s[3] << 11) | (s[3] >> 21)) & 0xffffffff
+    result
+}
+
+priv fn pick(mut s: [u64;4], n: u64) -> u64 {
+    let cutoff = 4294967296u64 % n
+    let v = draw(mut s)
+    while v < cutoff { v = draw(mut s) }
+    v % n
+}
+
+priv fn fresh(mut s: [u64;4], block: f64) -> bool {
+    let high = draw(mut s) >> 5
+    let low = draw(mut s) >> 6
+    (high*67108864+low).to_f64()/9007199254740992.0 < 1.0/block
+}
+
+priv fn autocov(x: [f64], n: u64, mean: f64, lag: u64) -> f64 {
+    let sum = 0.0
+    for j in lag..n { sum += (x[j]-mean)*(x[j-lag]-mean) }
+    sum/n.to_f64()
+}
+
+priv fn block_length(x: [f64], n: u64, circular: bool) -> f64 {
+    let size = n.to_f64()
+    let mean = 0.0
+    let low = x[0]
+    let high = x[0]
+    for i in 0..n {
+        mean += x[i]
+        if x[i] < low { low = x[i] }
+        if x[i] > high { high = x[i] }
+    }
+    if high-low <= 1.7763568394002505e-15*(if high > -low { high } else { -low }) { return 1.0 }
+    mean = mean/size
+    let root = std.f64.sqrt(size)
+    let max_lag = std.f64.ceil(root).to_u64()+5
+    let cap = std.f64.ceil(if root*3.0 < size/3.0 { root*3.0 } else { size/3.0 })
+    let acv = autocov(x,n,mean,0)
+    let threshold = 2.0*std.f64.sqrt(std.f64.ln(size)/std.f64.ln(10.0)/size)
+    let small: u64 = 0
+    let bound = max_lag
+    for i in 2..=max_lag {
+        if std.f64.abs(autocov(x,n,mean,i)/acv) < threshold { small += 1 }
+        else { small = 0 }
+        if small == 5 {
+            if (i-5)*2 < max_lag { bound = (i-5)*2 }
+            break
+        }
+    }
+    let g = 0.0
+    let spectrum = acv
+    for i in 1..=bound {
+        let u = i.to_f64()/bound.to_f64()
+        let weight = if u <= 0.5 { 1.0 } else { 2.0*(1.0-u) }
+        let c = 2.0*weight*autocov(x,n,mean,i)
+        g += c*i.to_f64()
+        spectrum += c
+    }
+    let factor = if circular { 1.5 } else { 1.0 }
+    let length = std.f64.pow(factor*g*g/(spectrum*spectrum),1.0/3.0)*std.f64.pow(size,1.0/3.0)
+    if length > cap { cap } else { length }
+}
+
+priv fn resample(x: [f64], y: [f64], op: u32, p: f64, q: f64, r: f64, mut z: [f64]) -> i32 {
+    let n = x.len()
+    if !(q >= 1.0 && q <= 1000000.0 && r >= 0.0 && r <= 9007199254740991.0) || n < 2 { return -2 }
+    let sims = q.to_u64()
+    let seed = r.to_u64()
+    let size = n.to_f64()
+    if op == 190 {
+        if n < 11 { return -2 }
+        z[0] = block_length(x,n,false)
+        z[1] = block_length(x,n,true)
+        return 1
+    }
+    if op != 194 && y.len() != n { return -2 }
+    if z.len() < n+sims+10 { return -2 }
+    if op == 194 && z.len() < n+sims+10+sims*(n+5)+5*(n+1) { return -2 }
+    let total = 0.0
+    let weight = 0.0
+    let level = 0.0
+    let peak: f64 = 0.0
+    let realised: f64 = 0.0
+    for i in 0..n {
+        if !(std.f64.abs(x[i]) < std.f64.INFINITY) { return -2 }
+        if op == 191 { z[i] = x[i]-y[i] }
+        else if op == 194 { z[i] = x[i] }
+        else {
+            if x[i] <= -1.0 || y[i] <= 0.0 { return -2 }
+            z[i] = std.f64.ln(1.0+x[i])*y[i]
+            weight += y[i]
+            level += z[i]/p
+            if level > peak { peak = level }
+            if level-peak < realised { realised = level-peak }
+        }
+        total += z[i]
+    }
+    let observed = if op == 192 { total/weight } else { total/size }
+    let block: f64 = 1.0
+    if op == 191 || op == 194 {
+        if n < 11 { return -2 }
+        block = block_length(z,n,false)
+        if block < 1.0 { block = 1.0 }
+        if block > size { block = size }
+    }
+    let hits: f64 = 0.0
+    let path_start = n+sims+10
+    for path in 0..sims {
+        let state = stream(seed,path)
+        let sum = 0.0
+        let mass = 0.0
+        let index: u64 = 0
+        if op == 193 {
+            for j in 0..n { z[n+j] = z[j]/p }
+            for k in 1..n {
+                let i = n-k
+                let j = pick(mut state,i+1)
+                let tmp = z[n+i]
+                z[n+i] = z[n+j]
+                z[n+j] = tmp
+            }
+            let high: f64 = 0.0
+            let dd: f64 = 0.0
+            for j in 0..n {
+                sum += z[n+j]
+                if sum > high { high = sum }
+                if sum-high < dd { dd = sum-high }
+            }
+            if dd >= realised-1e-12 { hits += 1.0 }
+            continue
+        }
+        let base = path_start+path*(n+5)
+        let wealth: f64 = 1.0
+        let high: f64 = 1.0
+        let worst: f64 = 0.0
+        let longest: f64 = 0.0
+        let run: f64 = 0.0
+        let mean = 0.0
+        let ss = 0.0
+        if op == 194 { z[base] = 0.0 }
+        for i in 0..n {
+            if op == 192 || i == 0 || fresh(mut state,block) { index = pick(mut state,n) }
+            else { index = (index+1)%n }
+            let v = z[index]
+            sum += v
+            if op == 192 { mass += y[index] }
+            if op == 194 {
+                let d = v-mean
+                mean += d/(i+1).to_f64()
+                ss += d*(v-mean)
+                wealth *= 1.0+v
+                if wealth < 0.0 { wealth = 0.0 }
+                if wealth >= high { high = wealth
+                    run = 0.0 }
+                else { run += 1.0 }
+                if run > longest { longest = run }
+                if wealth/high-1.0 < worst { worst = wealth/high-1.0 }
+                z[base+i+1] = wealth-1.0
+            }
+        }
+        if op == 194 {
+            z[base+n+1] = wealth-1.0
+            z[base+n+2] = worst
+            z[base+n+3] = longest
+            z[base+n+4] = div0(std.f64.pow(wealth,p/size)-1.0,std.f64.sqrt(ss/(size-1.0)*p))
+        } else {
+            let value = if op == 192 { sum/mass } else { sum/size }
+            if value-observed >= observed-1e-12 { hits += 1.0 }
+            z[n+path] = value
+        }
+    }
+    if op == 194 {
+        let offset = path_start+sims*(n+5)
+        let levels: [f64;5] = [0.05,0.25,0.5,0.75,0.95]
+        for i in 0..=n {
+            for k in 0..sims { z[k] = z[path_start+k*(n+5)+i] }
+            sort_values(mut z,sims)
+            for j in 0..5 { z[offset+j*(n+1)+i] = quant(z,sims,levels[j]) }
+        }
+        for i in 0..(sims*(n+5)+5*(n+1)) { z[i] = z[path_start+i] }
+        z[sims*(n+5)+5*(n+1)] = block
+        return 1
+    }
+    if op == 193 {
+        z[0] = (hits+1.0)/(q+1.0)
+        z[1] = std.f64.expm1(realised)
+        z[2] = q
+        return 1
+    }
+    for i in 0..sims { z[i] = z[n+i] }
+    sort_values(mut z,sims)
+    let lower = quant(z,sims,0.025)
+    let upper = quant(z,sims,0.975)
+    z[0] = (hits+1.0)/(q+1.0)
+    if op == 192 {
+        z[1] = std.f64.expm1(observed)
+        z[2] = std.f64.expm1(lower)
+        z[3] = std.f64.expm1(upper)
+        z[4] = q
+    } else {
+        z[1] = observed
+        z[2] = observed*p
+        z[3] = lower
+        z[4] = upper
+        z[5] = size
+        z[6] = block
+    }
+    1
+}
+
+// y holds training length, test length, step, embargo and expanding flag.
+priv fn calibration(x: [f64], y: [f64], q: f64, seed: f64, mut z: [f64]) -> i32 {
+    if y.len() != 5 || !natural(q) || q < 1.0 || q > 1000000.0 || !(seed >= 0.0 && seed <= 9007199254740991.0) { return -2 }
+    for v in y { if !natural(v) { return -2 } }
+    if y[0] < 11.0 || y[1] < 1.0 || y[2] < 1.0 || y[4] > 1.0 { return -2 }
+    for v in x { if !(std.f64.abs(v) < std.f64.INFINITY) { return -2 } }
+    let sims = q.to_u64()
+    let base = x.len()+sims
+    let train = y[0].to_u64()
+    let horizon = y[1].to_u64()
+    let step = y[2].to_u64()
+    let gap = y[3].to_u64()
+    let end = train
+    let windows: u64 = 0
+    let middle: f64 = 0.0
+    let outer: f64 = 0.0
+    let mean = 0.0
+    while end+gap+horizon <= x.len() {
+        let pos = base+8*windows
+        if z.len() < pos+8 { return -2 }
+        let start = if y[4] == 0.0 { end-train } else { 0 }
+        let n = end-start
+        for i in 0..n { z[i] = x[start+i] }
+        let block = block_length(z,n,false)
+        if block < 1.0 { block = 1.0 }
+        let actual: f64 = 1.0
+        for i in end+gap..end+gap+horizon { actual *= if x[i] < -1.0 { 0.0 } else { 1.0+x[i] } }
+        actual -= 1.0
+        let pit: f64 = 0.0
+        let root = mix(seed.to_u64(),windows)
+        for path in 0..sims {
+            let state = stream(root,path)
+            let wealth: f64 = 1.0
+            let index: u64 = 0
+            for i in 0..horizon {
+                if i == 0 || fresh(mut state,block) { index = pick(mut state,n) }
+                else { index = (index+1)%n }
+                let v = x[start+index]
+                wealth *= if v < -1.0 { 0.0 } else { 1.0+v }
+            }
+            z[path] = wealth-1.0
+            if z[path] < actual { pit += 1.0 } else if z[path] == actual { pit += 0.5 }
+        }
+        pit /= q
+        mean += pit
+        sort_values(mut z,sims)
+        if quant(z,sims,0.25) <= actual && actual <= quant(z,sims,0.75) { middle += 1.0 }
+        if quant(z,sims,0.05) <= actual && actual <= quant(z,sims,0.95) { outer += 1.0 }
+        z[pos] = start.to_f64()
+        z[pos+1] = end.to_f64()
+        z[pos+2] = (end+gap).to_f64()
+        z[pos+3] = (end+gap+horizon).to_f64()
+        z[pos+4] = actual
+        z[pos+5] = quant(z,sims,0.5)
+        z[pos+6] = pit
+        z[pos+7] = block
+        end += step
+        windows += 1
+    }
+    if windows == 0 { return -2 }
+    let size = windows.to_f64()
+    for j in 0..windows { z[j] = z[base+8*j+6] }
+    sort_values(mut z,windows)
+    let ks = 0.0
+    for i in 0..windows {
+        let a = (i+1).to_f64()/size-z[i]
+        let b = z[i]-i.to_f64()/size
+        if a > ks { ks = a }
+        if b > ks { ks = b }
+    }
+    for j in 0..8*windows { z[j] = z[base+j] }
+    z[8*windows] = middle/size
+    z[8*windows+1] = outer/size
+    z[8*windows+2] = mean/size
+    z[8*windows+3] = ks
+    (8*windows+5).to_i32()
+}

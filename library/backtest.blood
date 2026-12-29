@@ -1,0 +1,132 @@
+namespace risk
+
+priv fn normalize(mut z: [f64], start: u64, n: u64) {
+    let total = 0.0
+    for j in start..start+n { total += z[j] }
+    for j in start..start+n { z[j] = if total == 0.0 { 1.0/n.to_f64() } else { z[j]/total } }
+}
+
+// target, constrained target, current and buy-and-hold weights share scratch.
+priv fn rebalance(x: [f64], y: [f64], t: u64, n: u64, end: u64, lookback: u64, mut z: [f64]) -> f64 {
+    for i in 0..n {
+        let start = i*t+end-lookback
+        let vol = if lookback > 1 { sample_sd(x,start,lookback,lookback) } else { 0.0 }
+        z[i] = if y[0] == 0.0 { 1.0 } else if y[0] == 2.0 { y[8+i] } else { div0(1.0,vol) }
+    }
+    normalize(mut z,0,n)
+    for i in 0..n { z[n+i] = z[i] }
+    for step in 0..20 {
+        let changed = false
+        for j in n..2*n {
+            if z[j] < y[1] { changed = true
+                z[j] = y[1] }
+            if z[j] > y[2] { changed = true
+                z[j] = y[2] }
+        }
+        normalize(mut z,n,n)
+        if !changed { break }
+    }
+    let drift = 0.0
+    for i in 0..n {
+        let d = std.f64.abs(z[n+i]-z[2*n+i])
+        if d > drift { drift = d }
+    }
+    drift
+}
+
+// y = [method,min,max,drift,lookback,period,costBps,capital,...weights].
+priv fn backtest(x: [f64], y: [f64], t: u64, op: u32, mut z: [f64]) -> i32 {
+    if t == 0 || x.len()%t != 0 { return -2 }
+    let n = x.len()/t
+    if n == 0 || z.len() < 4*n+4*t+10 { return -2 }
+    if op == 254 {
+        if y.len() != n { return -2 }
+        let prev = 0.0
+        for i in 0..n { z[t+i] = y[i]
+            prev += y[i] }
+        for j in 0..t {
+            let good = true
+            for i in 0..n { if z[t+i] != 0.0 && x[i*t+j] != x[i*t+j] { good = false } }
+            if !good { z[j] = std.f64.NAN
+                continue }
+            let total = 0.0
+            for i in 0..n {
+                if z[t+i] != 0.0 { z[t+i] *= 1.0+x[i*t+j] }
+                total += z[t+i]
+            }
+            z[j] = if prev > 0.0 { total/prev-1.0 } else { 0.0 }
+            prev = total
+        }
+        return 1
+    }
+    if y.len() < 8 || !natural(y[0]) || y[0] > 2.0 || !natural(y[4]) || !natural(y[5]) || y[4] < 1.0 || y[5] < 1.0 { return -2 }
+    let custom: u64 = if y[0] == 2.0 { n } else { 0 }
+    if y.len() != 8+custom+(if op == 252 { n } else { 0 }) { return -2 }
+    for i in 0..n {
+        z[2*n+i] = if op == 252 { y[8+custom+i] } else if custom > 0 { y[8+i] } else { 1.0/n.to_f64() }
+        z[3*n+i] = 1.0/n.to_f64()
+    }
+    if op == 252 {
+        let drift = rebalance(x,y,t,n,t,t,mut z)
+        z[2*n] = drift
+        z[2*n+1] = if drift > y[3] { 1.0 } else { 0.0 }
+        return 1
+    }
+    if custom > 0 { normalize(mut z,2*n,n) }
+    let lookback = y[4].to_u64()
+    let warm = if lookback < t { lookback } else { t-1 }
+    let capital = y[7]
+    let hold = capital
+    let last: u64 = 0
+    let base = 4*n
+    let m = t-warm
+    let trades: f64 = 0.0
+    let turnover = 0.0
+    let cost = 0.0
+    for day in 0..t {
+        if day == warm { z[base+m] = capital
+            z[base+2*m+1] = hold }
+        let r = 0.0
+        let b = 0.0
+        for i in 0..n {
+            let v = x[i*t+day]
+            r += z[2*n+i]*v
+            b += z[3*n+i]*v
+            z[2*n+i] *= 1.0+v
+            z[3*n+i] *= 1.0+v
+        }
+        capital *= 1.0+r
+        hold *= 1.0+b
+        normalize(mut z,2*n,n)
+        normalize(mut z,3*n,n)
+        if day >= warm {
+            let j = day-warm
+            z[base+j] = r
+            z[base+m+j+1] = capital
+            z[base+2*m+2+j] = hold
+        }
+        if day+1-last >= y[5].to_u64() && day >= lookback {
+            let drift = rebalance(x,y,t,n,day+1,lookback,mut z)
+            if drift > y[3] {
+                let volume = 0.0
+                for i in 0..n {
+                    volume += std.f64.abs(z[n+i]-z[2*n+i])
+                    z[2*n+i] = z[n+i]
+                }
+                volume *= 0.5
+                let fee = volume*(y[6]/10000.0)
+                turnover += volume
+                cost += capital*fee
+                capital *= 1.0-fee
+                last = day+1
+                trades += 1.0
+            }
+        }
+    }
+    let end = 3*m+2
+    for i in 0..end { z[i] = z[base+i] }
+    z[end] = trades
+    z[end+1] = turnover
+    z[end+2] = cost
+    (end+4).to_i32()
+}

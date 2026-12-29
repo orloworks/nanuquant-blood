@@ -1,0 +1,60 @@
+namespace risk
+
+@export("nq")
+pub fn nq(x: [f64], y: [f64], op: u32, periods: f64, param: f64, rf: f64, mut out: [f64]) -> i32 {
+    if periods <= 0.0 || out.len() < x.len() || out.len() == 0 { return -2 }
+    if (op >= 44 && op <= 46 || op == 50 || op == 51) && !(param >= 0.0 && param <= 1.0) { return -2 }
+    if op > 0 && op <= 55 { return scalar(x, op, periods, param, rf, mut out) }
+    if op >= 60 && op <= 73 {
+        if y.len() != 0 && y.len() != x.len() { return -2 }
+        return transform(x,y,op,periods,param,rf,mut out)
+    }
+    if op >= 80 && op <= 87 {
+        if x.len() != y.len() || out.len() < 2 { return -2 }
+        return pair(x,y,op,periods,rf,mut out)
+    }
+    if op >= 90 && op <= 99 {
+        if (op == 96 || op == 97) && y.len() != x.len() { return -2 }
+        return rolling(x,y,op,periods,param,rf,mut out)
+    }
+    if op >= 100 && op <= 114 && periods <= 46340.0 { return matrix(x,y,op,periods.to_u64(),param,mut out) }
+    if op >= 120 && op <= 126 { return cash(x,y,op,periods,param,rf,mut out) }
+    if op >= 130 && op <= 147 { return statistics(x,y,op,periods,param,rf,mut out) }
+    if op >= 150 && op <= 162 { return signals(x,y,op,param,mut out) }
+    if op >= 163 && op <= 166 { return drawdowns(x,op,param,mut out) }
+    if op >= 167 && op <= 171 { return conditional(x,y,op,param,mut out) }
+    if op >= 172 && op <= 177 { return distribution(x,y,op,periods,param,rf,mut out) }
+    if op == 178 { return worst_periods(x,param,periods,mut out) }
+    if op == 179 && x.len() == y.len() && out.len() >= 2*x.len() { return rolling(x,y,op,periods,param,rf,mut out) }
+    if op == 180 { return shapiro(x,mut out) }
+    if op >= 181 && op <= 188 { return calendar(x,y,op,param,mut out) }
+    if op >= 190 && op <= 194 { return resample(x,y,op,periods,param,rf,mut out) }
+    if op >= 200 && op <= 204 && periods <= 2147483647.0 { return allocation(x,y,periods.to_u64(),op,param,rf,mut out) }
+    if op >= 205 && op <= 213 { return overlay(x,op,periods,param,rf,mut out) }
+    if op == 214 || op == 215 { return windows(x,op,mut out) }
+    if op == 216 { return tail_profile(x,y,param,mut out) }
+    if (op == 217 || op == 218) && natural(periods) { return hrp(x,periods.to_u64(),op == 218,param,rf,mut out) }
+    if op == 219 || op == 220 { return seasonal(x,param,rf == 1.0,op == 220,mut out) }
+    if op == 221 { return tilt(x,y,param,rf,mut out) }
+    if op >= 222 && op <= 224 && natural(periods) { return multiple(x,periods.to_u64(),op,param,rf,mut out) }
+    if op == 225 { return period_stats(x,y,mut out) }
+    if op == 226 { return oos(x,y,mut out) }
+    if op == 227 { return mwr(x,y,mut out) }
+    if op >= 228 && op <= 235 { return utility(x,y,op,periods,param,rf,mut out) }
+    if op == 236 { return iqr_outliers(x,mut out) }
+    if op == 237 { return calibration(x,y,param,rf,mut out) }
+    if op == 238 { return trade_returns(x,param == 1.0,mut out) }
+    if op == 239 { return cash_overlay(x,param,rf,mut out) }
+    if op == 240 { return filtered_drawdowns(x,param,mut out) }
+    if op >= 241 && op <= 244 && natural(periods) { return metric_tilt(x,y,op,periods.to_u64(),param,rf,mut out) }
+    if op == 245 { return objective(x,param,mut out) }
+    if (op == 246 || op == 247) && natural(periods) { return frontier(x,y,periods.to_u64(),op,param,mut out) }
+    if op >= 248 && op <= 251 && natural(periods) { return portfolio_signals(x,y,periods.to_u64(),op,param,rf,mut out) }
+    if op >= 252 && op <= 254 && natural(periods) { return backtest(x,y,periods.to_u64(),op,mut out) }
+    if (op == 255 || op == 256) && natural(periods) { return simulate_cash(x,y,periods.to_u64(),op,param,rf,mut out) }
+    if op == 257 { return diagnostics(x,y,mut out) }
+    if op == 258 { return grid(x,param,mut out) }
+    if op == 259 && natural(periods) { return plateau(x,y,periods.to_u64(),param,mut out) }
+    if op == 260 { return prices(x,mut out) }
+    -2
+}

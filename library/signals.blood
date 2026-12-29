@@ -1,0 +1,133 @@
+namespace risk
+
+priv fn portfolio_signals(x: [f64], y: [f64], t: u64, op: u32, q: f64, decay: f64, mut z: [f64]) -> i32 {
+    if t == 0 || x.len()%t != 0 || !natural(q) || q < 1.0 { return -2 }
+    let n = x.len()/t
+    let w = q.to_u64()
+    if n == 0 || z.len() < 5*t+2*n+4 { return -2 }
+    if op == 248 {
+        let good: f64 = 0.0
+        let seen: f64 = 0.0
+        let first = if t > w { t-w } else { 0 }
+        for i in 0..n {
+            let sum = 0.0
+            let valid = false
+            for j in first..t {
+                let v = x[i*t+j]
+                if v == v { sum += v
+                    valid = true }
+            }
+            if valid { seen += 1.0 }
+            if sum > 0.0 { good += 1.0 }
+        }
+        z[1] = div0(good,seen)
+        z[0] = if seen == 0.0 || z[1] >= 0.5 { 0.0 } else { 1.0-2.0*z[1] }
+        return 1
+    }
+    if op == 251 {
+        let bands: [f64;12] = [0.0,0.0,0.3,0.0,0.5,0.1,0.7,0.25,0.85,0.4,1.0,0.6]
+        for i in 0..n { z[t+i] = 0.0 }
+        for i in 0..n {
+            let a = x[i*t..(i+1)*t]
+            for j in i+1..n {
+                let b = x[j*t..(j+1)*t]
+                if pair(a,b,82,252.0,0.0,mut z) != 1 { return -2 }
+                let rho = z[0]
+                if conditional(a,b,169,0.0,mut z) != 1 { return -2 }
+                if z[0] > rho { rho = z[0] }
+                if t >= w {
+                    if rolling(a,b,97,252.0,q,0.0,mut z) != 1 { return -2 }
+                    let m: u64 = 0
+                    for k in 0..t { if z[k] == z[k] { z[m] = z[k]
+                        m += 1 } }
+                    if m >= 3 {
+                        let first = if m > w { m-w } else { 0 }
+                        let num = 0.0
+                        let den = 0.0
+                        for k in first..m {
+                            let d = (k-first).to_f64()-0.5*(m-first-1).to_f64()
+                            num += d*z[k]
+                            den += d*d
+                        }
+                        rho += 0.1*div0(num,den)
+                    }
+                }
+                let penalty = interpolate(clip(rho),bands)
+                z[t+i] += penalty
+                z[t+j] += penalty
+            }
+        }
+        for i in 0..n { z[i] = 1.0-div0(z[t+i],(n-1).to_f64()) }
+        return 1
+    }
+    if !(decay > 0.0 && decay <= 1.0) || (y.len() > 0 && (!natural(y[0]) || y[0] == 0.0)) { return -2 }
+    let baseline = if y.len() > 0 { y[0].to_u64() } else { 252 }
+    let weights = t
+    let output = 2*t
+    let sum = 0.0
+    if t >= w {
+        for j in 0..w {
+            z[weights+j] = std.f64.pow(decay,(w-1-j).to_f64())
+            sum += z[weights+j]
+        }
+        for j in 0..w { z[weights+j] /= sum }
+    }
+    for day in 0..=t {
+        let pos = output+3*day
+        z[pos] = 0.0
+        z[pos+1] = 0.0
+        z[pos+2] = 0.0
+        if day < w || n < 2 { continue }
+        let total = 0.0
+        let pairs: f64 = 0.0
+        for i in 0..n {
+            for j in i+1..n {
+                let a = i*t+day-w
+                let b = j*t+day-w
+                let ma = 0.0
+                let mb = 0.0
+                let mass = 0.0
+                let full = true
+                for k in 0..w {
+                    let u = x[a+k]
+                    let v = x[b+k]
+                    if u != u || v != v { full = false
+                        continue }
+                    let weight = z[weights+k]
+                    mass += weight
+                    ma += weight*u
+                    mb += weight*v
+                }
+                if mass == 0.0 { continue }
+                if !full { ma /= mass
+                    mb /= mass }
+                let va = 0.0
+                let vb = 0.0
+                let cov = 0.0
+                for k in 0..w {
+                    let u = x[a+k]-ma
+                    let v = x[b+k]-mb
+                    if u != u || v != v { continue }
+                    let weight = z[weights+k]/(if full { 1.0 } else { mass })
+                    va += weight*u*u
+                    vb += weight*v*v
+                    cov += weight*u*v
+                }
+                if va > 1e-16 && vb > 1e-16 { pairs += 1.0
+                    total += cov/std.f64.sqrt(va*vb) }
+            }
+        }
+        let rho = div0(total,pairs)
+        z[pos+1] = rho
+        if day-w+1 >= baseline {
+            for j in 0..baseline { z[j] = z[pos+1-3*j] }
+            sort_values(mut z,baseline)
+            let med = quant(z,baseline,0.5)
+            z[pos+2] = med
+            z[pos] = clip((rho-med)/(if med > 0.99 { 0.01 } else { 1.0-med }))
+        }
+    }
+    if op == 249 { for j in 0..3 { z[j] = z[output+3*t+j] } }
+    else { for j in 0..3*t { z[j] = z[output+j] } }
+    1
+}

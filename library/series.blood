@@ -1,0 +1,215 @@
+namespace risk
+
+priv fn transform(x: [f64], y: [f64], op: u32, p: f64, q: f64, rf: f64, mut out: [f64]) -> i32 {
+    let n = x.len()
+    let wealth: f64 = 1.0
+    let peak: f64 = 1.0
+    let runmax = -std.f64.INFINITY
+    let sum = 0.0
+    let valid: u64 = 0
+    let last = std.f64.NAN
+    let up: f64 = 0.0
+    let down: f64 = 0.0
+    let ema = 0.0
+    let ruined = false
+    if op == 68 || op == 69 || op == 70 {
+        for v in x {
+            if v != v { continue }
+            valid += 1
+            if op == 68 {
+                if v > 0.0 { sum += 1.0/v }
+            } else { sum += v }
+        }
+    }
+    let avg = div0(sum,valid.to_f64())
+    let limit = if valid > 1 && op == 69 { q*sample_sd(x,0,n,valid) } else { 0.0 }
+    if op == 69 && q < 0.0 { return -2 }
+    if op == 66 && y.len() == 0 && q < 0.0 { return -2 }
+    if (op == 71 || op == 72) && q < 1.0 { return -2 }
+    if op == 65 && y.len() > 0 {
+        for r in y {
+            if r == r { last = r
+                break }
+        }
+        if last != last { return -2 }
+    }
+    for i in 0..n {
+        let v = x[i]
+        if op == 65 && y.len() > 0 && y[i] == y[i] { last = y[i] }
+        if op == 67 { out[i] = 1.0 / n.to_f64()
+            continue }
+        if op == 68 {
+            out[i] = if sum == 0.0 { 1.0/n.to_f64() } else if v > 0.0 { 1.0/v/sum } else { 0.0 }
+            continue
+        }
+        if v != v { out[i] = std.f64.NAN
+            continue }
+        if op <= 62 {
+            wealth *= 1.0 + v
+            if op == 62 && wealth <= 0.0 { wealth = 0.0 }
+            if wealth > peak { peak = wealth }
+            out[i] = if op == 60 { wealth-1.0 } else if op == 61 { wealth } else { wealth/peak-1.0 }
+        } else if op == 63 { out[i] = std.f64.ln(1.0+v) }
+        else if op == 64 { out[i] = std.f64.expm1(v) }
+        else if op == 65 { out[i] = v - (if y.len() > 0 { last } else { rf/p }) }
+        else if op == 66 {
+            let lev = if y.len() > 0 { y[i] } else { q }
+            if lev < 0.0 { return -2 }
+            let r = lev*v-(lev-1.0)*rf/p
+            out[i] = if ruined { 0.0 } else if r <= -1.0 { -1.0 } else { r }
+            if r <= -1.0 { ruined = true }
+        } else if op == 69 {
+            out[i] = if v < avg-limit { avg-limit } else if v > avg+limit { avg+limit } else { v }
+        } else if op == 70 { out[i] = if sum == 0.0 { 1.0/n.to_f64() } else { v/sum } }
+        else if op == 71 {
+            valid += 1
+            let a = 2.0/(q+1.0)
+            ema = if valid == 1 { v } else { (1.0-a)*ema+a*v }
+            out[i] = if valid.to_f64() < q { std.f64.NAN } else { ema }
+        } else if op == 72 {
+            let d = v-last
+            last = v
+            up = (1.0-1.0/q)*up + (if d > 0.0 { d/q } else { 0.0 })
+            down = (1.0-1.0/q)*down + (if d < 0.0 { -d/q } else { 0.0 })
+            out[i] = if up+down == 0.0 { std.f64.NAN } else { 100.0*up/(up+down) }
+        } else if op == 73 {
+            if v > runmax { runmax = v }
+            out[i] = runmax
+        }
+    }
+    1
+}
+
+priv fn pair(x: [f64], y: [f64], op: u32, periods: f64, rf: f64, mut out: [f64]) -> i32 {
+    let n: u64 = 0
+    let a = 0.0
+    let b = 0.0
+    let trade = 0.0
+    let product = 1.0
+    for i in 0..x.len() {
+        if x[i] != x[i] || y[i] != y[i] { continue }
+        a += x[i]
+        b += y[i]
+        trade += std.f64.abs(x[i]-y[i])
+        product *= 1.0+x[i]
+        out[n] = x[i]-y[i]
+        n += 1
+    }
+    let size = n.to_f64()
+    a = div0(a,size)
+    b = div0(b,size)
+    let xx = 0.0
+    let xy = 0.0
+    let yy = 0.0
+    for i in 0..x.len() {
+        if x[i] != x[i] || y[i] != y[i] { continue }
+        let u = x[i]-a
+        let v = y[i]-b
+        xx += u*u
+        xy += u*v
+        yy += v*v
+    }
+    let beta = div0(xy,yy)
+    let corr = div0(xy,std.f64.sqrt(xx*yy))
+    if op == 234 { out[0] = if n < 2 || xx == 0.0 || yy == 0.0 { std.f64.NAN } else { corr }
+        return 1 }
+    if op == 80 { out[0] = trade*0.5 }
+    else if n < 2 { out[0] = 0.0
+        if op == 81 { out[1] = 0.0 } }
+    else if op == 81 {
+        out[0] = (a-beta*b)*periods
+        out[1] = beta
+    } else if op == 82 { out[0] = corr }
+    else if op == 83 { out[0] = corr*corr }
+    else if op == 84 { out[0] = div0(a-b,sample_sd(out,0,n,n))*std.f64.sqrt(periods) }
+    else if op == 85 {
+        let growth = if product < 0.0 { -std.f64.INFINITY } else { std.f64.pow(product,periods/size)-1.0 }
+        out[0] = ratio(growth-rf,beta)
+    } else if op == 86 { out[0] = xy/(size-1.0) }
+    else if op == 87 { out[0] = beta }
+    1
+}
+
+priv fn rolling(x: [f64], y: [f64], op: u32, p: f64, q: f64, rf: f64, mut out: [f64]) -> i32 {
+    if q < 1.0 || q > 2147483647.0 || std.f64.floor(q) != q { return -2 }
+    let w = q.to_u64()
+    // Polars tracks independent Kahan residuals for departing and entering values.
+    let neg: f64 = 0.0
+    let removed: f64 = 0.0
+    let added: f64 = 0.0
+    for i in 0..x.len() {
+        out[i] = std.f64.NAN
+        if op == 92 {
+            if w == 1 {
+                neg = 0.0
+                added = 0.0
+            } else if i >= w && x[i-w] == x[i-w] {
+                let d = x[i-w]-rf/p
+                let delta = (if d < 0.0 { -d*d } else { 0.0 })-removed
+                let next = neg+delta
+                removed = (next-neg)-delta
+                neg = next
+            }
+            if x[i] == x[i] {
+                let d = x[i]-rf/p
+                let delta = (if d < 0.0 { d*d } else { 0.0 })-added
+                let next = neg+delta
+                added = (next-neg)-delta
+                neg = next
+            }
+        }
+        if op == 179 { out[x.len()+i] = std.f64.NAN }
+        if i+1 < w { continue }
+        let start = i+1-w
+        let sum = 0.0
+        let wins: f64 = 0.0
+        let ruined = false
+        let wealth: f64 = 1.0
+        let peak: f64 = 1.0
+        let dd: f64 = 0.0
+        let b = 0.0
+        let paired = op == 96 || op == 97 || op == 179
+        let bad = false
+        for j in start..=i {
+            let v = x[j]
+            if v != v || (paired && y[j] != y[j]) { bad = true
+                break }
+            sum += v
+            if paired { b += y[j] }
+            if v > 0.0 { wins += 1.0 }
+            if v <= -1.0 { ruined = true }
+            wealth *= 1.0+v
+            if ruined { wealth = 0.0 }
+            if wealth > peak { peak = wealth }
+            if wealth/peak-1.0 < dd { dd = wealth/peak-1.0 }
+        }
+        if bad { continue }
+        let mean = sum/q
+        let excess = mean-rf/p
+        let sd = if w > 1 && (op == 90 || op == 91) { sample_sd(x,start,w,w) } else { std.f64.NAN }
+        let scale = std.f64.sqrt(p)
+        if op == 90 { out[i] = sd*scale }
+        else if op == 91 { out[i] = excess/sd*scale }
+        else if op == 92 { out[i] = excess/std.f64.sqrt(neg/q)*scale }
+        else if op == 93 { out[i] = wins/q }
+        else if op == 94 { out[i] = std.f64.pow(wealth,p/q)-1.0 }
+        else if op == 95 { out[i] = mean }
+        else if paired {
+            let xx = 0.0
+            let xy = 0.0
+            let yy = 0.0
+            for j in start..=i {
+                let u = x[j]-mean
+                let v = y[j]-b/q
+                xx += u*u
+                xy += u*v
+                yy += v*v
+            }
+            out[i] = if op == 96 || op == 179 { xy/yy } else { xy/std.f64.sqrt(xx*yy) }
+            if op == 179 { out[x.len()+i] = out[i]
+                out[i] = (mean-out[i]*b/q)*p }
+        } else if op == 98 { out[i] = dd }
+        else if op == 99 { out[i] = ratio(std.f64.pow(wealth,p/q)-1.0,-dd) }
+    }
+    1
+}

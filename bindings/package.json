@@ -1,0 +1,25 @@
+{
+  "name": "nanuquant-blood",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "node": "./node.mjs",
+      "default": "./index.mjs"
+    },
+    "./wasm": "./nanuquant.wasm",
+    "./browser": "./index.mjs"
+  },
+  "files": [
+    "*.mjs",
+    "*.d.mts",
+    "*.json",
+    "nanuquant.wasm",
+    "LICENSE*",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=22"
+  }
+}

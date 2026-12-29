@@ -1,0 +1,117 @@
+namespace risk
+
+priv fn seeded(previous: f64, v: f64, count: u64, period: u64) -> f64 {
+    if count < period { return previous+v }
+    if count == period { return (previous+v)/period.to_f64() }
+    previous+2.0/(period.to_f64()+1.0)*(v-previous)
+}
+
+// Multi-line indicators occupy consecutive rows in the output.
+priv fn signals(x: [f64], y: [f64], op: u32, q: f64, mut out: [f64]) -> i32 {
+    if !(q >= 1.0 && q <= 2147483647.0 && q == std.f64.floor(q)) { return -2 }
+    let n = x.len()
+    let w = q.to_u64()
+    let multi = op >= 157 && op <= 160
+    if (op == 160 && y.len() != n) || (op == 156 && w < 3) { return -2 }
+    let lines: u64 = if multi { 3 } else { 1 }
+    if out.len() < lines*n { return -2 }
+    for i in 0..(lines*n) { out[i] = std.f64.NAN }
+    let valid: u64 = 0
+    let fast: f64 = 0.0
+    let slow: f64 = 0.0
+    let signal: f64 = 0.0
+    for i in 0..n {
+        if x[i] != x[i] { continue }
+        if op == 150 { out[i] = x[i]
+            continue }
+        if op == 151 {
+            if i >= w { out[i] = x[i]/x[i-w]-1.0 }
+            continue
+        }
+        if op == 158 || op == 159 {
+            valid += 1
+            fast = seeded(fast,x[i],valid,12)
+            slow = seeded(slow,x[i],valid,26)
+            if valid >= 26 {
+                let line = if op == 158 { fast-slow } else { (fast-slow)/slow*100.0 }
+                out[i] = line
+                signal = seeded(signal,line,valid-25,9)
+                if valid >= 34 {
+                    out[n+i] = signal
+                    out[2*n+i] = line-signal
+                }
+            }
+            continue
+        }
+        if i+1 < w { continue }
+        let start = i+1-w
+        if op == 160 {
+            if i < w { continue }
+            let high = i
+            let low = i
+            let gap = false
+            for j in (i-w)..=i {
+                if x[j] != x[j] || y[j] != y[j] { gap = true }
+                if x[j] >= x[high] { high = j }
+                if y[j] <= y[low] { low = j }
+            }
+            if !gap {
+                out[i] = 100.0*(w-(i-high)).to_f64()/q
+                out[n+i] = 100.0*(w-(i-low)).to_f64()/q
+                out[2*n+i] = out[i]-out[n+i]
+            }
+            continue
+        }
+        let change = op == 154 || op == 155
+        if change && start == 0 { continue }
+        let sum = 0.0
+        let top = -std.f64.INFINITY
+        let dd: f64 = 0.0
+        let pos: f64 = 0.0
+        let neg: f64 = 0.0
+        let wins: f64 = 0.0
+        let losses: f64 = 0.0
+        let gap = false
+        for j in start..=i {
+            let v = if change { x[j]/x[j-1]-1.0 } else { x[j] }
+            if v != v { gap = true
+                break }
+            if v > top { top = v }
+            if (top-v)/top > dd { dd = (top-v)/top }
+            sum += v
+            if v > 0.0 { wins += 1.0
+                pos += v }
+            if v < 0.0 { losses += 1.0
+                neg -= v }
+        }
+        if gap { continue }
+        let mean = sum/q
+        if op == 152 { out[i] = dd }
+        else if op == 153 { out[i] = (top-x[i])/top }
+        else if op == 155 { out[i] = mean }
+        else if op == 161 || op == 162 {
+            let payoff = div0(div0(pos,wins),div0(neg,losses))
+            out[i] = if op == 161 { payoff } else { payoff*div0(wins,wins+losses) }
+        } else {
+            let ss = 0.0
+            let xy = 0.0
+            let xx = 0.0
+            for j in start..=i {
+                let v = if change { x[j]/x[j-1]-1.0 } else { x[j] }
+                let t = (j-start).to_f64()-(q-1.0)/2.0
+                ss += (v-mean)*(v-mean)
+                xy += t*(v-mean)
+                xx += t*t
+            }
+            if op == 154 { out[i] = std.f64.sqrt(ss/(q-1.0)) }
+            if op == 156 { out[i] = xy*xy/(xx*ss) }
+            if op == 157 {
+                let width = 2.0*std.f64.sqrt(ss/q)
+                out[i] = mean
+                out[n+i] = mean+width
+                out[2*n+i] = mean-width
+            }
+        }
+    }
+    1
+}

@@ -1,0 +1,135 @@
+namespace risk
+
+priv fn project(mut z: [f64], n: u64, low: f64, high: f64) {
+    if low*n.to_f64() > 1.000000001 || high*n.to_f64() < 0.999999999 { return }
+    for step in 0..50 {
+        let sum = 0.0
+        for j in 24..24+n {
+            if z[j] < low { z[j] = low } else if z[j] > high { z[j] = high }
+            sum += z[j]
+        }
+        if std.f64.abs(sum-1.0) < 1e-12 { return }
+        let free = 0.0
+        for j in 24..24+n {
+            if (sum > 1.0 && z[j] > low+1e-15) || (sum < 1.0 && z[j] < high-1e-15) { free += z[j] }
+        }
+        if free <= 0.0 { return }
+        for j in 24..24+n {
+            if (sum > 1.0 && z[j] > low+1e-15) || (sum < 1.0 && z[j] < high-1e-15) { z[j] -= (sum-1.0)*(z[j]/free) }
+        }
+    }
+    let sum = 0.0
+    for j in 24..24+n { sum += z[j] }
+    if sum > 0.0 { for j in 24..24+n { z[j] /= sum } }
+}
+
+// Values at 24..24+n are the optimizer's current candidate.
+// The growth table is time-major. Skip incomplete periods for all assets.
+priv fn frontier_score(z: [f64], n: u64, days: u64, growth: u64, target: f64, warm: u64, minimum: bool) -> f64 {
+    let start = 0.0
+    for i in 0..n { start += z[24+i] }
+    let prev = start
+    let mean = 0.0
+    let m2 = 0.0
+    for j in 0..days {
+        let total = 0.0
+        for i in 0..n { total += z[growth+j*n+i]*z[24+i] }
+        let r = if prev > 0.0 { total/prev-1.0 } else { 0.0 }
+        let d = r-mean
+        mean += d/(j+1).to_f64()
+        m2 += d*(r-mean)
+        prev = total
+    }
+    let vol = std.f64.sqrt(252.0*m2/(days-1).to_f64())
+    if minimum { return vol }
+    let ret = if prev > 0.0 { std.f64.pow(prev/start,252.0/days.to_f64())-1.0 } else { -1.0 }
+    let drift = 0.0
+    if warm != 0 {
+        for i in 0..n { let d = z[24+i]-z[warm+i]
+            drift += d*d }
+    }
+    -ret+1000.0*(vol-target)*(vol-target)+2.0*drift
+}
+
+priv fn frontier(x: [f64], y: [f64], t: u64, op: u32, q: f64, mut z: [f64]) -> i32 {
+    if t < 2 || x.len()%t != 0 || (y.len() != 0 && y.len() != 2 && y.len() != 7) { return -2 }
+    let n = x.len()/t
+    if n == 0 || n > 4096 || (op == 247 && (!natural(q) || q < 2.0 || q > 100000.0)) { return -2 }
+    let points = if op == 246 { 1 } else { q.to_u64() }
+    let low = if y.len() > 0 { y[0] } else { 0.02 }
+    let high = if y.len() > 0 { y[1] } else { 0.6 }
+    let growth = 24+6*n+n*n
+    let output = growth+x.len()
+    if z.len() < output+points*(n+1) { return -2 }
+    let days: u64 = 0
+    for j in 0..t {
+        let valid = true
+        for i in 0..n { if x[i*t+j] != x[i*t+j] { valid = false } }
+        if valid {
+            for i in 0..n {
+                let pos = growth+days*n+i
+                z[pos] = (if days == 0 { 1.0 } else { z[pos-n] })*(1.0+x[i*t+j])
+            }
+            days += 1
+        }
+    }
+    if days < 2 { return -2 }
+    let min_vol = 0.0
+    let max_vol = 0.0
+    for k in 0..points {
+        for i in 0..growth { z[i] = 0.0 }
+        let minimum = op == 247 && k == 0
+        let warm = if k == 0 { 0 } else { output+(k-1)*(n+1)+1 }
+        let target = if op == 246 { q } else { min_vol+k.to_f64()/(points-1).to_f64()*(max_vol-min_vol) }
+        z[0] = low
+        z[1] = high
+        z[2] = 500.0
+        z[3] = 1e-8
+        z[4] = 0.05
+        z[5] = 4.0
+        z[6] = 42.0
+        if y.len() == 7 { for j in 2..7 { z[j] = y[j] } }
+        let restarts: f64 = if minimum { 6.0 } else if k == 0 { 4.0 } else { 2.0 }
+        let iterations: f64 = if minimum { 500.0 } else { 250.0 }
+        if z[5] < restarts { z[5] = restarts }
+        if z[2] < iterations { z[2] = iterations }
+        while true {
+            let rc = optimize_step(n,mut z)
+            if rc < 0 { return rc }
+            if rc == 0 { break }
+            z[7] = frontier_score(z,n,days,growth,target,warm,minimum)
+        }
+        project(mut z,n,low,high)
+        let row = output+k*(n+1)
+        for i in 0..n { z[row+1+i] = z[24+i] }
+        z[row] = target
+        if minimum {
+            min_vol = frontier_score(z,n,days,growth,0.0,0,true)
+            z[row] = min_vol
+            let budget = 1.0-low*n.to_f64()
+            for i in 0..n { z[24+i] = low }
+            if budget < -1e-9 || high*n.to_f64() < 0.999999999 {
+                for i in 0..n { z[24+i] = 1.0/n.to_f64() }
+            } else {
+                for step in 0..n {
+                    if budget <= 0.0 { break }
+                    let best = -std.f64.INFINITY
+                    let id: u64 = 0
+                    for j in 0..n {
+                        let v = z[growth+(days-1)*n+j]
+                        if z[24+j] == low && v > best { best = v
+                            id = j }
+                    }
+                    let add = if budget < high-low { budget } else { high-low }
+                    z[24+id] += add
+                    budget -= add
+                }
+            }
+            max_vol = frontier_score(z,n,days,growth,0.0,0,true)
+            if max_vol <= min_vol { max_vol = min_vol*1.0001+1e-6 }
+        }
+    }
+    let skip: u64 = if op == 246 { 1 } else { 0 }
+    for i in 0..points*(n+1)-skip { z[i] = z[output+skip+i] }
+    1
+}

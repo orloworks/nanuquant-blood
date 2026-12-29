@@ -1,0 +1,100 @@
+namespace risk
+
+// Royston AS R94 coefficients as used by SciPy 1.17.0, see LICENSE-scipy.
+// Only the lower half of the expected normal order statistics is needed.
+priv fn order_score(p: f64) -> f64 {
+    let q = p-0.5
+    if std.f64.abs(q) <= 0.42 {
+        let t = q*q
+        let num = ((-25.44106049637*t+41.39119773534)*t-18.61500062529)*t+2.50662823884
+        let den = (((3.13082909833*t-21.06224101826)*t+23.08336743743)*t-8.47351093090)*t+1.0
+        return q*num/den
+    }
+    let t = std.f64.sqrt(-std.f64.ln(p))
+    let num = ((2.32121276858*t+4.85014127135)*t-2.29796479134)*t-2.78718931138
+    -num/((1.63706781897*t+3.54388924762)*t+1.0)
+}
+
+priv fn shapiro(x: [f64], mut z: [f64]) -> i32 {
+    let n: u64 = 0
+    for v in x {
+        if v != v { continue }
+        z[n] = v
+        n += 1
+        if n == 5000 { break }
+    }
+    if z.len() < 2 || z.len() < n+n/2 { return -2 }
+    if n < 3 { z[0] = 0.0
+        z[1] = 1.0
+        return 1 }
+    sort_values(mut z,n)
+    let span = z[n-1]-z[0]
+    if span < 1e-19 { z[0] = 1.0
+        z[1] = 1.0
+        return 1 }
+    let size = n.to_f64()
+    let half = n/2
+    let squares = 0.0
+    for i in 0..half {
+        let score = order_score((i.to_f64()+0.625)/(size+0.25))
+        z[n+i] = score
+        squares += score*score
+    }
+    squares *= 2.0
+    let s = std.f64.sqrt(squares)
+    let t = 1.0/std.f64.sqrt(size)
+    let a = t*(0.221157+t*(-0.147981+t*(-2.07119+t*(4.434685-2.706056*t))))-z[n]/s
+    let b = t*(0.042981+t*(-0.293762+t*(-1.752461+t*(5.682633-3.582633*t))))-z[n+1]/s
+    let top = squares-2.0*z[n]*z[n]
+    let bottom = 1.0-2.0*a*a
+    let first: u64 = 1
+    z[n] = a
+    if n == 3 { z[n] = std.f64.sqrt(0.5) }
+    if n > 5 {
+        top -= 2.0*z[n+1]*z[n+1]
+        bottom -= 2.0*b*b
+        z[n+1] = b
+        first = 2
+    }
+    for i in first..half { z[n+i] = -z[n+i]*std.f64.sqrt(bottom/top) }
+    let center = z[n/2]
+    let mx = 0.0
+    for i in 0..n {
+        z[i] = (z[i]-center)/span
+        mx += z[i]
+    }
+    mx = mx/size
+    let xx = 0.0
+    let aa = 0.0
+    let ax = 0.0
+    for i in 0..n {
+        let j = n-1-i
+        let weight = if i < j { -z[n+i] } else if i > j { z[n+j] } else { 0.0 }
+        let d = z[i]-mx
+        ax += d*weight
+        aa += weight*weight
+        xx += d*d
+    }
+    let norm = std.f64.sqrt(xx*aa)
+    let residual = (norm-ax)*(norm+ax)/(xx*aa)
+    let w = 1.0-residual
+    z[0] = w
+    if n == 3 {
+        z[1] = if w < 0.75 { 0.0 } else { 1.0-6.0/std.f64.PI*std.f64.acos(std.f64.sqrt(w)) }
+        return 1
+    }
+    let u = std.f64.ln(residual)
+    let l = std.f64.ln(size)
+    let mu = -1.5861+l*(-0.31082+l*(-0.083751+l*0.0038915))
+    let sigma = std.f64.exp(-0.4803+l*(-0.082676+l*0.0030302))
+    if n <= 11 {
+        let bound = -2.273+0.459*size
+        if u >= bound { z[1] = 1e-19
+            return 1 }
+        u = -std.f64.ln(bound-u)
+        mu = 0.5440+size*(-0.39978+size*(0.025054-0.0006714*size))
+        sigma = std.f64.exp(1.3822+size*(-0.77857+size*(0.062767-0.0020322*size)))
+    }
+    z[1] = normal_cdf((mu-u)/sigma)
+    1
+}

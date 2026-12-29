@@ -1,5 +1,9 @@
 # NanuQuant Blood
 
+## Blood library
+
+The [expanded native and WASM packages](library/README.md) have their own [verification inventory](library/coverage.json) and [benchmark](library/BENCHMARK.md). See the [interactive chart](library/charts.html) and [raw observations](library/timings.json). Use `./verify-library.sh` to rebuild and test them.
+
 ## Kickoff prompt
 
 Decide whether native Blood earns a place alongside the original Python/Polars NanuQuant for research and whether Blood WASM earns a place in TypeScript applications. Build and run the comparison below. Give each target its own verdict. A slower result is useful evidence.

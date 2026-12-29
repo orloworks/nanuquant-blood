@@ -1,0 +1,138 @@
+namespace risk
+
+// Shell sort in caller-owned scratch. Quantiles interpolate adjacent order statistics.
+priv fn sort_values(mut x: [f64], n: u64) {
+    let gap = n / 2
+    while gap > 0 {
+        for i in gap..n {
+            let v = x[i]
+            let j = i
+            while j >= gap && x[j-gap] > v {
+                x[j] = x[j-gap]
+                j -= gap
+            }
+            x[j] = v
+        }
+        gap = gap / 2
+    }
+}
+
+priv fn quant(x: [f64], n: u64, p: f64) -> f64 {
+    let k = p * (n-1).to_f64()
+    let i = std.f64.floor(k).to_u64()
+    if i+1 == n { return x[i] }
+    x[i] + (k-i.to_f64()) * (x[i+1]-x[i])
+}
+
+priv fn normal_cdf(z: f64) -> f64 {
+    0.5 * std.f64.erfc(-z / std.f64.sqrt(2.0))
+}
+
+priv fn normal_ppf(p: f64) -> f64 {
+    if p <= 0.0 { return -std.f64.INFINITY }
+    if p >= 1.0 { return std.f64.INFINITY }
+    let lo: f64 = -40.0
+    let hi: f64 = 40.0
+    for i in 0..80 {
+        let mid = (lo+hi)*0.5
+        if normal_cdf(mid) < p { lo = mid } else { hi = mid }
+    }
+    (lo+hi)*0.5
+}
+
+priv fn penalty(x: [f64], n: u64) -> f64 {
+    if n < 3 { return 1.0 }
+    let a = 0.0
+    let b = 0.0
+    for i in 1..n {
+        a += x[i-1]
+        b += x[i]
+    }
+    a = a / (n-1).to_f64()
+    b = b / (n-1).to_f64()
+    let xx = 0.0
+    let xy = 0.0
+    let yy = 0.0
+    for i in 1..n {
+        let u = x[i-1]-a
+        let v = x[i]-b
+        xx += u*u
+        xy += u*v
+        yy += v*v
+    }
+    let rho = div0(std.f64.abs(xy),std.f64.sqrt(xx*yy))
+    let power = rho
+    let total = 0.0
+    for i in 1..n {
+        total += (n-i).to_f64() * power
+        power *= rho
+    }
+    std.f64.sqrt(1.0+2.0*total/n.to_f64())
+}
+
+priv fn extra(mut x: [f64], n: u64, op: u32, mean: f64, sd: f64, param: f64, worst: f64, pos: f64, neg: f64, losses: f64, pf: f64, scale: f64, sortino: f64) -> f64 {
+    let size = n.to_f64()
+    if op == 40 || op == 41 {
+        if n < 3 || (n < 4 && op == 41) { return 0.0 }
+        let second = 0.0
+        let third = 0.0
+        let fourth = 0.0
+        for i in 0..n {
+            let d = x[i]-mean
+            second += d*d
+            third += d*d*d
+            fourth += d*d*d*d
+        }
+        if second == 0.0 { return std.f64.NAN }
+        if op == 40 { return size * third / ((size-1.0)*(size-2.0)*sd*sd*sd) }
+        return ((size+1.0)*size*fourth/(second*second)-3.0*(size-1.0))*(size-1.0)/((size-2.0)*(size-3.0))
+    }
+    if (op >= 42 && op <= 45) || op == 46 {
+        sort_values(mut x,n)
+        if op == 46 { return quant(x,n,param) }
+        if op == 44 { return div0(quant(x,n,param),div0(pos,size-losses)) }
+        if op == 45 { return div0(quant(x,n,param),div0(neg,losses)) }
+        let tail = std.f64.abs(div0(quant(x,n,0.95),quant(x,n,0.05)))
+        if op == 43 { return pf * tail }
+        return tail
+    }
+    if op == 47 || op == 48 || op == 49 {
+        if op == 49 { return penalty(x,n) }
+        if n < 3 { return 0.0 }
+        if op == 47 { return div0(mean,sd)*scale/penalty(x,n) }
+        return sortino/penalty(x,n)
+    }
+    if op == 50 || op == 51 {
+        let cutoff = if n == 1 { 0.0 } else { mean + sd * normal_ppf(1.0-param) }
+        if op == 50 { return cutoff }
+        let total = 0.0
+        let count: f64 = 0.0
+        for i in 0..n {
+            if x[i] <= cutoff {
+                total += x[i]
+                count += 1.0
+            }
+        }
+        if count == 0.0 { return worst }
+        return total/count
+    }
+    if op == 52 {
+        if n < 2 { return 0.0 }
+        let lag = if param < 0.0 { std.f64.floor(4.0*std.f64.pow(size/100.0,2.0/9.0)).to_u64() } else { param.to_u64() }
+        if param < 0.0 && lag > n-2 { lag = n-2 }
+        if param < 0.0 && lag == 0 { lag = 1 }
+        let total = 0.0
+        for k in 0..=lag {
+            if k >= n { break }
+            let cov = 0.0
+            for i in k..n { cov += (x[i]-mean)*(x[i-k]-mean) }
+            total += if k == 0 { cov } else { 2.0*(1.0-k.to_f64()/(lag+1).to_f64())*cov }
+        }
+        if total <= 0.0 { return 0.0 }
+        return std.f64.sqrt(total)/size
+    }
+    if op == 53 { return normal_cdf(x[0]) }
+    if op == 54 { return normal_ppf(x[0]) }
+    if op == 55 { return std.f64.exp(-0.5*x[0]*x[0])/std.f64.sqrt(2.0*std.f64.PI) }
+    std.f64.NAN
+}

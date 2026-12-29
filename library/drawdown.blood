@@ -1,0 +1,182 @@
+namespace risk
+
+priv fn drawdowns(x: [f64], op: u32, limit: f64, mut z: [f64]) -> i32 {
+    if z.len() < 10 || (op == 164 && z.len() < 7*x.len()) { return -2 }
+    let wealth: f64 = 1.0
+    let peak: f64 = 1.0
+    let days: f64 = 0.0
+    let n: f64 = 0.0
+    let underwater: f64 = 0.0
+    let sum: f64 = 0.0
+    let current: f64 = 0.0
+    let start = std.f64.NAN
+    let last = std.f64.NAN
+    let trough: f64 = 0.0
+    let valley: f64 = 0.0
+    let to_valley: f64 = 0.0
+    let longest: f64 = 0.0
+    let deepest: f64 = 0.0
+    let duration: f64 = 0.0
+    let sum_days: f64 = 0.0
+    let sum_depth: f64 = 0.0
+    let episodes: u64 = 0
+    let recoveries: f64 = 0.0
+    let sum_recovery: f64 = 0.0
+    let open_days: f64 = 0.0
+    for i in 0..=x.len() {
+        let end = i == x.len()
+        if !end {
+            if x[i] != x[i] { continue }
+            n += 1.0
+            wealth *= 1.0+x[i]
+            if wealth < 0.0 { wealth = 0.0 }
+            last = i.to_f64()
+        }
+        if end || wealth > peak || (op != 163 && wealth == peak) {
+            if trough < 0.0 {
+                if days > longest { longest = days }
+                if trough < deepest {
+                    deepest = trough
+                    duration = if op == 165 { if end { -1.0 } else { days+1.0 } } else { days }
+                }
+                sum_days += days
+                sum_depth += trough
+                let length = if end { days+1.0 } else { days+2.0 }
+                let recovery = if end { std.f64.NAN } else { days+1.0-to_valley }
+                if !end {
+                    recoveries += 1.0
+                    sum_recovery += recovery
+                }
+                if op == 164 {
+                    let k = episodes*7
+                    while k >= 7 && z[k-4] > trough {
+                        for j in 0..7 { z[k+j] = z[k-7+j] }
+                        k -= 7
+                    }
+                    z[k] = start
+                    z[k+1] = valley
+                    z[k+2] = last
+                    z[k+3] = trough
+                    z[k+4] = length
+                    z[k+5] = to_valley
+                    z[k+6] = recovery
+                }
+                episodes += 1
+            }
+            if end {
+                if current < 0.0 { open_days = days }
+                break
+            }
+            days = 0.0
+            peak = wealth
+            start = last
+            trough = 0.0
+            current = 0.0
+        } else {
+            days += 1.0
+            current = wealth/peak-1.0
+            if current < 0.0 {
+                underwater += 1.0
+                sum += current
+            }
+            if current < trough {
+                trough = current
+                valley = last
+                to_valley = days
+            }
+        }
+    }
+    if op == 164 {
+        if limit > 0.0 && limit < episodes.to_f64() { episodes = limit.to_u64() }
+        return (1+episodes).to_i32()
+    }
+    if op == 165 { z[0] = duration
+        return 1 }
+    if op == 166 { z[0] = div0(sum_recovery,recoveries)
+        return 1 }
+    z[0] = deepest
+    z[1] = duration
+    z[2] = longest
+    z[3] = div0(sum_depth,episodes.to_f64())
+    z[4] = div0(sum_days,episodes.to_f64())
+    z[5] = current
+    z[6] = open_days
+    z[7] = episodes.to_f64()
+    z[8] = div0(underwater,n)
+    z[9] = div0(sum,n)
+    1
+}
+
+priv fn conditional(x: [f64], y: [f64], op: u32, q: f64, mut z: [f64]) -> i32 {
+    if op == 167 || op == 168 {
+        if !(q >= 0.0 && q <= 1.0) { return -2 }
+        let n: u64 = 0
+        for v in x { if v == v { z[n] = v
+            n += 1 } }
+        if n == 0 { z[0] = 0.0
+            return 1 }
+        sort_values(mut z,n)
+        let cut = quant(z,n,1.0-q)
+        let sum = 0.0
+        let count: f64 = 0.0
+        for i in 0..n { if z[i] <= cut { sum += z[i]
+            count += 1.0 } }
+        z[0] = if op == 167 { cut } else { sum/count }
+        return 1
+    }
+    if x.len() != y.len() { return -2 }
+    let a: f64 = 1.0
+    let b: f64 = 1.0
+    let high_a: f64 = 1.0
+    let high_b: f64 = 1.0
+    let xx = 0.0
+    let xy = 0.0
+    let yy = 0.0
+    let mx = 0.0
+    let my = 0.0
+    let count: f64 = 0.0
+    for i in 0..x.len() {
+        let u = x[i]
+        let v = y[i]
+        if u != u || v != v || (op == 169 && u >= q) || (op == 170 && u <= q) { continue }
+        if op == 171 {
+            a *= 1.0+u
+            b *= 1.0+v
+            if a <= 0.0 { a = 0.0 }
+            if b <= 0.0 { b = 0.0 }
+            if a > high_a { high_a = a }
+            if b > high_b { high_b = b }
+            u = a/high_a-1.0
+            v = b/high_b-1.0
+        }
+        count += 1.0
+        let dx = u-mx
+        let dy = v-my
+        mx += dx/count
+        my += dy/count
+        xx += dx*(u-mx)
+        xy += dx*(v-my)
+        yy += dy*(v-my)
+    }
+    z[0] = if count < 2.0 { std.f64.NAN } else { xy/std.f64.sqrt(xx*yy) }
+    1
+}
+
+priv fn filtered_drawdowns(x: [f64], q: f64, mut z: [f64]) -> i32 {
+    if !(q >= 0.0 && q <= 1.0) { return -2 }
+    let rc = drawdowns(x,164,0.0,mut z)
+    if rc < 1 { return rc }
+    let count: u64 = 0
+    for i in 0..(rc-1).to_u64() {
+        let depth = z[7*i+3]
+        if depth > -q+1e-12 { break }
+        let valley = z[7*i+5]
+        let recovery = z[7*i+6]
+        z[4*i] = depth
+        z[4*i+1] = valley
+        z[4*i+2] = recovery
+        z[4*i+3] = valley+recovery
+        count += 1
+    }
+    (count+1).to_i32()
+}

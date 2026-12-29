@@ -1,0 +1,140 @@
+namespace risk
+
+priv fn iv(v: f64, cash: bool) -> f64 {
+    if v <= 0.0 { return 0.0 }
+    if cash { 1.0/v } else { 1.0/std.f64.sqrt(v) }
+}
+
+priv fn cluster_var(z: [f64], n: u64, order: u64, a: u64, b: u64, cash: bool) -> f64 {
+    let total = 0.0
+    for i in a..b {
+        let k = z[order+i].to_u64()
+        total += iv(z[n+k*n+k],cash)
+    }
+    if total == 0.0 { return 0.0 }
+    let variance = 0.0
+    for i in a..b {
+        let k = z[order+i].to_u64()
+        for j in a..b {
+            let l = z[order+j].to_u64()
+            variance += iv(z[n+k*n+k],cash)*iv(z[n+l*n+l],cash)*z[n+k*n+l]
+        }
+    }
+    variance/(total*total)
+}
+
+// Asset-major observations. Store covariance, Ward distances and the ordered
+// membership of each cluster in caller-owned scratch space.
+priv fn hrp(x: [f64], t: u64, cash: bool, threshold: f64, periods: f64, mut z: [f64]) -> i32 {
+    if t < 2 || x.len()%t != 0 { return -2 }
+    let n = x.len()/t
+    if n == 0 || n > 4096 || z.len() < 8*n*n+10*n { return -2 }
+    let size = 2*n
+    let dist = n+n*n
+    let members = dist+size*size
+    let counts = members+size*n
+    let stack = counts+size
+    for i in 0..n { z[i] = 0.0 }
+    let count: f64 = 0.0
+    for k in 0..t {
+        let good = true
+        for i in 0..n { if x[i*t+k] != x[i*t+k] { good = false } }
+        if !good { continue }
+        count += 1.0
+        for i in 0..n {
+            let d = x[i*t+k]-z[i]
+            z[i] += d/count
+            for j in 0..i+1 {
+                let offset = n+i*n+j
+                if count == 1.0 { z[offset] = 0.0 }
+                z[offset] += d*(x[j*t+k]-z[j])
+            }
+        }
+    }
+    if count < 2.0 { return -2 }
+    let active: u64 = 0
+    for i in 0..n {
+        for j in 0..i+1 {
+            z[n+i*n+j] /= count-1.0
+            z[n+j*n+i] = z[n+i*n+j]
+        }
+        let v = z[n+i*n+i]
+        z[i] = 0.0
+        if cash && std.f64.sqrt(v*periods) < threshold { continue }
+        z[i] = 1.0
+        z[counts+active] = 1.0
+        z[members+active*n] = i.to_f64()
+        for j in 0..active {
+            let k = z[members+j*n].to_u64()
+            let denom = std.f64.sqrt(v*z[n+k*n+k])
+            let rho = div0(z[n+i*n+k],denom)
+            let d = if rho >= 1.0 { 0.0 } else { 0.5*(1.0-rho) }
+            z[dist+j*size+active] = d
+            z[dist+active*size+j] = d
+        }
+        active += 1
+    }
+    if active == 0 {
+        for i in 0..n { z[i] = 1.0/n.to_f64() }
+        return 1
+    }
+    if !cash && n == 2 {
+        let a = iv(z[n],false)
+        let b = iv(z[n+3],false)
+        z[0] = if a+b > 0.0 { a/(a+b) } else { 0.5 }
+        z[1] = 1.0-z[0]
+        return 1
+    }
+    let next = active
+    while next < 2*active-1 {
+        let best = std.f64.INFINITY
+        let left: u64 = 0
+        let right: u64 = 0
+        for i in 0..next {
+            if z[counts+i] == 0.0 { continue }
+            for j in i+1..next {
+                let d = z[dist+i*size+j]
+                if z[counts+j] > 0.0 && d < best { left = i
+                    right = j
+                    best = d }
+            }
+        }
+        if left == right { return -2 }
+        let a = z[counts+left]
+        let b = z[counts+right]
+        for k in 0..next {
+            let c = z[counts+k]
+            if c == 0.0 || k == left || k == right { continue }
+            let v = ((a+c)*z[dist+left*size+k]+(b+c)*z[dist+right*size+k]-c*best)/(a+b+c)
+            z[dist+k*size+next] = if v < 0.0 { 0.0 } else { v }
+            z[dist+next*size+k] = z[dist+k*size+next]
+        }
+        for i in 0..a.to_u64() { z[members+next*n+i] = z[members+left*n+i] }
+        for i in 0..b.to_u64() { z[members+next*n+a.to_u64()+i] = z[members+right*n+i] }
+        z[counts+left] = 0.0
+        z[counts+right] = 0.0
+        z[counts+next] = a+b
+        next += 1
+    }
+    let order = members+(next-1)*n
+    let top: u64 = 2
+    z[stack] = 0.0
+    z[stack+1] = active.to_f64()
+    while top > 0 {
+        top -= 2
+        let a = z[stack+top].to_u64()
+        let b = z[stack+top+1].to_u64()
+        if b-a <= 1 { continue }
+        let mid = (a+b)/2
+        let l = cluster_var(z,n,order,a,mid,cash)
+        let r = cluster_var(z,n,order,mid,b,cash)
+        let w = if l+r <= 0.0 { 0.5 } else if !cash && l*r <= 0.0 { if l > 0.0 { 1.0 } else { 0.0 } } else { r/(l+r) }
+        for i in a..b { z[z[order+i].to_u64()] *= if i < mid { w } else { 1.0-w } }
+        z[stack+top] = a.to_f64()
+        z[stack+top+1] = mid.to_f64()
+        z[stack+top+2] = mid.to_f64()
+        z[stack+top+3] = b.to_f64()
+        top += 4
+    }
+    1
+}

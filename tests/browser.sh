@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+scratch=$(mktemp -d "$PWD/.work/browser-XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+cat > "$scratch/entry.mjs" <<'JS'
+import {createNanuQuant} from '../../dist/index.mjs'
+import bytes from '../../dist/nanuquant.wasm'
+const api=createNanuQuant(bytes)
+const returns=[.02,-.01,.03]
+if(Math.abs(api.sharpe(returns)-10.167822548835883)<1e-10&&api.batchMetrics(returns)[2]<0&&api.fomcCalendar().events.length>0)document.body.textContent="browser passed"
+JS
+.work/ts/node_modules/.bin/esbuild "$scratch/entry.mjs" --bundle --loader:.wasm=binary --platform=browser --outfile="$scratch/smoke.js"
+echo '<!doctype html><body><script src="smoke.js"></script></body>' >"$scratch/index.html"
+chromium --headless --disable-background-networking --disable-gpu --user-data-dir="$scratch/profile" --dump-dom "file://$scratch/index.html" >"$scratch/dom" 2>"$scratch/log" || { tail "$scratch/log"; exit 1; }
+grep 'browser passed' "$scratch/dom"

@@ -1,0 +1,163 @@
+namespace risk
+
+// Row-major matrices. The second half of the output is private workspace.
+priv fn matrix(x: [f64], y: [f64], op: u32, columns: u64, param: f64, mut z: [f64]) -> i32 {
+    let n = columns
+    if n == 0 || n > 46340 || x.len() % n != 0 { return -2 }
+    let rows = x.len()/n
+    let area = n*n
+    if rows == 0 || rows > 2147483647 { return -2 }
+    if op == 100 || op == 101 || op == 102 {
+        if op == 102 && y.len() != x.len() { return -2 }
+        for i in 0..rows {
+            for j in 0..n {
+                let k = i*n+j
+                if op == 100 { z[j*rows+i] = x[k] }
+                else if op == 101 { z[k] = x[k]*param }
+                else { z[k] = x[k]+y[k] }
+            }
+        }
+        return 1
+    }
+    if op == 103 {
+        let m = y.len()/n
+        if m == 0 || m*n != y.len() || z.len() < m*rows { return -2 }
+        for i in 0..rows {
+            for j in 0..m {
+                let value = 0.0
+                for k in 0..n { value += x[i*n+k]*y[k*m+j] }
+                z[i*m+j] = value
+            }
+        }
+        return 1
+    }
+    if op == 104 || op == 105 {
+        let trace = 0.0
+        for i in 0..rows {
+            if i == n { break }
+            z[i] = x[i*n+i]
+            trace += z[i]
+        }
+        if op == 105 { z[0] = trace }
+        return 1
+    }
+    if op == 106 || op == 107 {
+        if z.len() < area { return -2 }
+        for i in 0..area { z[i] = 0.0 }
+        for i in 0..n { z[i*n+i] = if op == 106 { x[i] } else { 1.0 } }
+        return 1
+    }
+    if op == 108 {
+        if y.len() != x.len() { return -2 }
+        z[0] = 0.0
+        for t in 1..rows {
+            let value: f64 = 1.0
+            for j in 0..n { value += x[(t-1)*n+j]*y[t*n+j] }
+            if value <= 0.0 { z[t] = std.f64.NAN
+                continue }
+            let turnover = 0.0
+            let cash = 0.0
+            for j in 0..n {
+                let delta = x[t*n+j]-x[(t-1)*n+j]*(1.0+y[t*n+j])/value
+                turnover += std.f64.abs(delta)
+                cash += delta
+            }
+            z[t] = 0.5*(turnover+std.f64.abs(cash))
+        }
+        return 1
+    }
+    if z.len() < area*2+n { return -2 }
+    if op == 109 || op == 110 || op == 111 {
+        if op == 110 && param <= 0.0 { return -2 }
+        let count: f64 = 0.0
+        for j in 0..n { z[area+j] = 0.0 }
+        for i in 0..rows {
+            let ok = true
+            for j in 0..n { if x[i*n+j] != x[i*n+j] { ok = false } }
+            if !ok { continue }
+            count += 1.0
+            for j in 0..n { z[area+j] += x[i*n+j] }
+        }
+        if count < 2.0 { return -2 }
+        for j in 0..n { z[area+j] = z[area+j]/count }
+        for i in 0..area { z[i] = 0.0 }
+        let lambda = if op == 110 { std.f64.exp(-std.f64.ln(2.0)/param) } else { 1.0 }
+        let total = 0.0
+        let weight: f64 = 1.0
+        let fourth = 0.0
+        for row in 0..rows {
+            let i = rows-row-1
+            let ok = true
+            for j in 0..n {
+                let v = x[i*n+j]
+                if v != v { ok = false }
+                z[area+n+j] = if op == 110 { v } else { v-z[area+j] }
+            }
+            if !ok { continue }
+            for j in 0..n {
+                for k in 0..n {
+                    let term = z[area+n+j]*z[area+n+k]
+                    z[j*n+k] += weight*term
+                    if op == 111 && j != k { fourth += term*term }
+                }
+            }
+            total += weight
+            weight *= lambda
+        }
+        let denom = if op == 110 { total } else { count-1.0 }
+        let gamma = 0.0
+        let norm = 0.0
+        for i in 0..area {
+            let sq = z[i]*z[i]/(count*count)
+            norm += sq
+            if i%n != i/n { gamma += sq }
+            z[i] = z[i]/denom
+        }
+        let delta: f64 = 0.0
+        if op == 111 {
+            delta = if gamma <= 1e-20*norm { 1.0 } else { (fourth/count-gamma)/(gamma*count) }
+            if delta > 1.0 { delta = 1.0 }
+            if delta < 0.0 { delta = 0.0 }
+            for i in 0..area { if i%n != i/n { z[i] *= 1.0-delta } }
+        }
+        z[area] = delta
+        return 1
+    }
+    if rows != n || (op == 113 && y.len() != n) { return -2 }
+    let trace = 0.0
+    for i in 0..n { trace += x[i*n+i] }
+    let ridge = 1e-8*trace/n.to_f64()
+    for i in 0..area { z[area+i] = 0.0 }
+    for i in 0..n {
+        for j in 0..=i {
+            let v = x[i*n+j]
+            if op != 113 {
+                for k in 0..j { v -= z[area+i*n+k]*z[area+j*n+k] }
+                if i == j {
+                    if v+ridge <= 0.0 { return -2 }
+                    v = std.f64.sqrt(v+ridge)
+                } else { v = v/z[area+j*n+j] }
+            }
+            z[area+i*n+j] = v
+        }
+    }
+    if op == 112 {
+        for i in 0..area { z[i] = z[area+i] }
+        return 1
+    }
+    let cols = if op == 113 { 1 } else { n }
+    for j in 0..cols {
+        for i in 0..n {
+            let v = if op == 113 { y[i] } else if i == j { 1.0 } else { 0.0 }
+            for k in 0..i { v -= z[area+i*n+k]*z[k*cols+j] }
+            z[i*cols+j] = v/z[area+i*n+i]
+        }
+        for r in 0..n {
+            let i = n-1-r
+            let v = z[i*cols+j]
+            for k in (i+1)..n { v -= z[area+k*n+i]*z[k*cols+j] }
+            z[i*cols+j] = v/z[area+i*n+i]
+        }
+    }
+    1
+}

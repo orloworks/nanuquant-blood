@@ -1,0 +1,111 @@
+namespace risk
+
+// x contains return, date, benchmark triples. y contains ordered event dates.
+// mode 0 chooses the nearest observation, 1 on or after, 2 strictly after.
+priv fn event_study(x: [f64], y: [f64], before: f64, after: f64, mode: f64, mut z: [f64]) -> i32 {
+    if x.len()%3 != 0 || !natural(before) || !natural(after) { return -2 }
+    let n = x.len()/3
+    let used: u64 = 0
+    if n == 0 { return 1 }
+    for i in 1..n { if x[3*i+1] <= x[3*i-2] { return -2 } }
+    let center: u64 = 0
+    for k in 0..y.len() {
+        let day = y[k]
+        if k > 0 && day < y[k-1] { return -2 }
+        if k > 0 && day == y[k-1] { continue }
+        if day < x[1] || day > x[3*n-2] { continue }
+        while center < n && (x[3*center+1] < day || (mode == 2.0 && x[3*center+1] == day)) { center += 1 }
+        if center == n { break }
+        let c = center
+        if mode == 0.0 && c > 0 && day-x[3*c-2] <= x[3*c+1]-day { c -= 1 }
+        let first = if c > before.to_u64() { c-before.to_u64() } else { 0 }
+        let stop = c+after.to_u64()+1
+        let total = 0.0
+        for j in first..stop {
+            if j == n { break }
+            if used+6 > z.len() { return -2 }
+            let diff = x[3*j]-x[3*j+2]
+            let v = if std.f64.abs(diff) < std.f64.INFINITY { diff } else { std.f64.NAN }
+            total += v
+            z[used] = day
+            z[used+1] = x[3*c+1]
+            z[used+2] = x[3*j+1]
+            z[used+3] = j.to_f64()-c.to_f64()
+            z[used+4] = v
+            z[used+5] = total
+            used += 6
+        }
+    }
+    (used/6+1).to_i32()
+}
+
+priv fn interpolate(value: f64, bands: [f64]) -> f64 {
+    if value <= bands[0] { return bands[1] }
+    for i in 1..bands.len()/2 {
+        let j = 2*i
+        if value <= bands[j] {
+            let t = (value-bands[j-2])/(bands[j]-bands[j-2])
+            return bands[j-1]+t*(bands[j+1]-bands[j-1])
+        }
+    }
+    bands[bands.len()-1]
+}
+
+priv fn utility(x: [f64], y: [f64], op: u32, p: f64, q: f64, r: f64, mut z: [f64]) -> i32 {
+    if op == 228 { return event_study(x,y,q,r,p-1.0,mut z) }
+    if op == 229 || op == 230 || op == 231 {
+        if op != 231 && x.len() != y.len() { return -2 }
+        let count: u64 = 0
+        for i in 0..x.len() {
+            if x[i] != x[i] || (op != 231 && y[i] != y[i]) { continue }
+            if op == 229 {
+                let j = 5*count
+                if j+5 > z.len() { return -2 }
+                z[j] = 18262.0+i.to_f64()
+                z[j+1] = x[i]
+                z[j+2] = y[i]
+                z[j+3] = x[i]-y[i]
+                z[j+4] = if x[i] > y[i] { 1.0 } else { 0.0 }
+            } else if op == 230 {
+                if 2*count+2 > z.len() { return -2 }
+                z[2*count] = x[i]
+                z[2*count+1] = y[i]
+            } else { z[count] = x[i] }
+            count += 1
+        }
+        if op != 229 && count == 0 { return -1 }
+        return (count+1).to_i32()
+    }
+    if op == 232 {
+        if x.len() != 1 || y.len() < 2 || y.len()%2 != 0 { return -2 }
+        z[0] = interpolate(x[0],y)
+        return 1
+    }
+    if op == 233 {
+        if z.len() < 4 { return -2 }
+        let a: f64 = 1.0
+        let b: f64 = 1.0
+        for v in x { if v == v { a *= 1.0+v } }
+        for v in y { if v == v { b *= 1.0+v } }
+        let bands: [f64;12] = [0.0,1.0,0.05,1.0,0.10,0.90,0.20,0.75,0.35,0.5,0.5,0.1]
+        z[0] = a-1.0
+        z[1] = b-1.0
+        z[2] = std.f64.abs(a-b)
+        z[3] = if x.len() < 30 { 1.0 } else { interpolate(z[2],bands) }
+        return 1
+    }
+    if op == 234 && x.len() == y.len() { return pair(x,y,op,p,r,mut z) }
+    if op == 235 {
+        if z.len() < 4 { return -2 }
+        let values = [0.0f64;4]
+        let keys: [u32;4] = [182,181,184,183]
+        for i in 0..4 {
+            let rc = calendar(x,y,keys[i],q,mut z)
+            if rc < 1 { return -2 }
+            if rc > 1 { values[i] = z[3*(rc.to_u64()-1)-1] }
+        }
+        for i in 0..4 { z[i] = values[i] }
+        return 1
+    }
+    -2
+}

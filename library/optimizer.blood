@@ -1,0 +1,155 @@
+namespace risk
+
+// Reverse communication Nelder-Mead. State lives entirely in the supplied
+// buffer. The host scores z[24..24+n] and resumes with the value in z[7].
+// Header: min, max, iterations, tolerance, step, restarts, seed, score,
+// phase, vertex, restart, iterations here, total iterations, converged,
+// nan count, best value, reflection value, constraint penalty.
+priv fn candidate(mut z: [f64], n: u64, point: u64) {
+    let max: f64 = 0.0
+    for j in 0..n-1 { if z[point+j] > max { max = z[point+j] } }
+    let sum = 0.0
+    for j in 0..n {
+        let v = if j == n-1 { 0.0 } else { z[point+j] }
+        z[24+j] = std.f64.exp(v-max)
+        sum += z[24+j]
+    }
+    z[17] = 0.0
+    for j in 0..n {
+        z[24+j] /= sum
+        let w = z[24+j]
+        let d = if w < z[0] { z[0]-w } else if w > z[1] { w-z[1] } else { 0.0 }
+        z[17] += 1000.0*d*d
+    }
+}
+
+@export("nq_optimize")
+pub fn nq_optimize(n: u64, mut z: [f64]) -> i32 {
+    optimize_step(n,mut z)
+}
+
+priv fn optimize_step(n: u64, mut z: [f64]) -> i32 {
+    if n == 0 || n > 4096 || z.len() < 24+6*n+n*n { return -2 }
+    if !natural(z[2]) || !natural(z[5]) || z[5] < 1.0 || !(z[6] >= 0.0 && z[6] <= 4294967295.0) || !natural(z[8]) || !natural(z[9]) || z[9] >= n.to_f64() { return -2 }
+    let best = 24+n
+    let center = best+n
+    let reflected = center+n
+    let other = reflected+n
+    let scores = other+n
+    let points = scores+n
+    let worst = points+(n-1)*n
+    let last = scores+n-1
+    let phase = z[8].to_u64()
+    let vertex = z[9].to_u64()
+    if n == 1 {
+        if phase == 0 { z[24] = 1.0
+            z[8] = 1.0
+            return 1 }
+        z[15] = z[7]
+        z[13] = 1.0
+        return 0
+    }
+    if phase == 0 {
+        z[15] = std.f64.INFINITY
+    } else {
+        let score = z[7]+z[17]
+        if !(std.f64.abs(score) < std.f64.INFINITY) { score = 1e12
+            z[14] += 1.0 }
+        if phase == 1 || phase == 5 {
+            z[scores+vertex] = score
+            if vertex+1 < n {
+                z[9] += 1.0
+                candidate(mut z,n,points+(vertex+1)*n)
+                return 1
+            }
+        } else if phase == 2 {
+            z[16] = score
+            if score < z[scores] {
+                for j in 0..n-1 { z[other+j] = z[center+j]+2.0*(z[reflected+j]-z[center+j]) }
+                z[8] = 3.0
+                candidate(mut z,n,other)
+                return 1
+            }
+            if score >= z[last-1] {
+                let from = if score < z[last] { reflected } else { worst }
+                for j in 0..n-1 { z[other+j] = z[center+j]+0.5*(z[from+j]-z[center+j]) }
+                z[8] = 4.0
+                candidate(mut z,n,other)
+                return 1
+            }
+            for j in 0..n-1 { z[worst+j] = z[reflected+j] }
+            z[last] = score
+        } else if phase == 3 || phase == 4 {
+            if phase == 4 && (score >= z[last] || score >= z[16]) {
+                for i in 1..n {
+                    for j in 0..n-1 {
+                        let k = points+i*n+j
+                        z[k] = z[points+j]+0.5*(z[k]-z[points+j])
+                    }
+                }
+                z[8] = 5.0
+                z[9] = 1.0
+                candidate(mut z,n,points+n)
+                return 1
+            }
+            let choice = if score < z[16] { other } else { reflected }
+            for j in 0..n-1 { z[worst+j] = z[choice+j] }
+            z[last] = if score < z[16] { score } else { z[16] }
+        } else { return -2 }
+        if phase != 1 { z[11] += 1.0
+            z[12] += 1.0 }
+        if z[11] < z[2] {
+            for i in 1..n {
+                let k = i
+                while k > 0 && z[scores+k-1] > z[scores+k] {
+                    let temp = z[scores+k]
+                    z[scores+k] = z[scores+k-1]
+                    z[scores+k-1] = temp
+                    for j in 0..n-1 {
+                        let a = points+k*n+j
+                        let v = z[a]
+                        z[a] = z[a-n]
+                        z[a-n] = v
+                    }
+                    k -= 1
+                }
+            }
+            if z[last]-z[scores] < z[3] { z[13] = 1.0 }
+            else {
+                for j in 0..n-1 {
+                    let sum = 0.0
+                    for i in 0..n-1 { sum += z[points+i*n+j] }
+                    z[center+j] = sum/(n-1).to_f64()
+                    z[reflected+j] = z[center+j]+(z[center+j]-z[worst+j])
+                }
+                z[8] = 2.0
+                candidate(mut z,n,reflected)
+                return 1
+            }
+        }
+        if z[scores] < z[15] {
+            z[15] = z[scores]
+            for j in 0..n-1 { z[best+j] = z[points+j] }
+        }
+        z[10] += 1.0
+        if z[10] >= z[5] {
+            if z[15] >= 1e12 { z[13] = 0.0 }
+            candidate(mut z,n,best)
+            return 0
+        }
+    }
+    z[11] = 0.0
+    for j in 0..n-1 {
+        let v = 0.0
+        if z[10] > 0.0 {
+            let seed = (z[6].to_u64()*1664525+1013904223) & 0xffffffff
+            z[6] = seed.to_f64()
+            v = (z[6]/4294967296.0-0.5)*2.0
+        }
+        for i in 0..n { z[points+i*n+j] = if i == j+1 { v+z[4] } else { v } }
+    }
+    z[8] = 1.0
+    z[9] = 0.0
+    candidate(mut z,n,points)
+    1
+}

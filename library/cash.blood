@@ -1,0 +1,244 @@
+namespace risk
+
+priv fn cash(x: [f64], y: [f64], op: u32, days: f64, q: f64, rf: f64, mut z: [f64]) -> i32 {
+    if op == 120 {
+        if x.len() != 1 || q <= 0.0 { return -2 }
+        z[0] = if x[0] <= -1.0 { -1.0 } else { std.f64.expm1(std.f64.ln(1.0+x[0])*days/q) }
+        return 1
+    }
+    if op == 121 || op == 122 {
+        if op == 122 && x.len() != y.len() { return -2 }
+        let total = 0.0
+        let capital = q
+        let size = std.f64.abs(q)
+        for i in 0..x.len() {
+            let w = if op == 121 { 0.5 } else { (days-y[i])/days }
+            if !(w >= 0.0 && w <= 1.0) || x[i] != x[i] { return -2 }
+            total += x[i]
+            size += std.f64.abs(x[i])
+            capital += x[i]*w
+        }
+        z[0] = if capital <= 1e-12*size { std.f64.NAN } else { (rf-q-total)/capital }
+        return 1
+    }
+    if op == 123 {
+        if y.len() != 0 && y.len() != x.len() { return -2 }
+        z[0] = 0.0
+        if x.len() < 2 || !(x[0] > 0.0) { return 1 }
+        let last = x[0]
+        let pending = 0.0
+        let growth: f64 = 1.0
+        for i in 1..x.len() {
+            if y.len() > 0 && y[i] == y[i] { pending += y[i] }
+            if x[i] != x[i] { continue }
+            if x[i] < 0.0 || (last > 0.0 && x[i] < pending) { z[0] = std.f64.NAN
+                return 1 }
+            if last > 0.0 { growth *= (x[i]-pending)/last }
+            last = x[i]
+            pending = 0.0
+        }
+        z[0] = growth-1.0
+        return 1
+    }
+    if op == 124 {
+        let count: u64 = 0
+        for v in x {
+            if v != v { continue }
+            if v < 0.0 || v > 1.0 { return -2 }
+            z[count] = v
+            count += 1
+        }
+        if z.len() < 2*count+x.len() { return -2 }
+        sort_values(mut z,count)
+        let cap: f64 = 1.0
+        for k in 0..count {
+            let j = count-k-1
+            let adj = z[j]*count.to_f64()/(j+1).to_f64()
+            if adj < cap { cap = adj }
+            z[count+j] = cap
+        }
+        for i in 0..x.len() {
+            let v = x[i]
+            let lo: u64 = 0
+            let hi = count
+            while lo < hi {
+                let mid = (lo+hi)/2
+                if z[mid] < v { lo = mid+1 } else { hi = mid }
+            }
+            z[2*count+i] = if v != v { v } else { z[count+lo] }
+        }
+        for i in 0..x.len() { z[i] = z[2*count+i] }
+        return 1
+    }
+    if op == 125 || op == 126 {
+        if q < 0.0 || q >= 1.0 { return -2 }
+        let mu = std.f64.NAN
+        let estimate = std.f64.NAN
+        let old: f64 = 1.0
+        let moment: f64 = 0.0
+        let pairs: f64 = 0.0
+        for i in 0..x.len() {
+            if mu == mu { old *= q }
+            if i > 0 && q > 0.0 {
+                let a = x[i-1]
+                let b = x[i]
+                let change = if op == 126 { b-a } else if a > 0.0 && b > 0.0 { b/a-1.0 } else { std.f64.NAN }
+                if std.f64.abs(change) < std.f64.INFINITY {
+                    if mu != mu { mu = change }
+                    else {
+                        let prior = old/(old+(1.0-q))
+                        let share = (1.0-q)/(old+(1.0-q))
+                        let d = change-mu
+                        mu += share*d
+                        let v = moment+share*d*d
+                        let w = prior*pairs+share
+                        estimate = std.f64.sqrt(v/(2.0*w))*std.f64.sqrt(days)
+                        if op == 125 { estimate *= 100.0 }
+                        moment = prior*v
+                        pairs = prior*w
+                        old = 1.0
+                    }
+                }
+            }
+            z[i] = estimate
+        }
+        return 1
+    }
+    -2
+}
+
+// Discount in log-rate space. Shift by the latest date for negative rates
+// so the exponent never overflows even for long-lived investments.
+priv fn npv(z: [f64], n: u64, len: u64, u: f64) -> f64 {
+    let shift = if u < 0.0 { z[n-1] } else { z[0] }
+    let value = 0.0
+    for i in 0..n { value += z[len+i]*std.f64.exp((shift-z[i])*u) }
+    value
+}
+
+priv fn mwr(x: [f64], y: [f64], mut z: [f64]) -> i32 {
+    let len = x.len()
+    if y.len() != len || z.len() < 6*len+4 { return -2 }
+    let n: u64 = 0
+    let paid = 0.0
+    let received = 0.0
+    for i in 0..len {
+        if !(std.f64.abs(x[i]) < std.f64.INFINITY && std.f64.abs(y[i]) < 4000000.0) { return -2 }
+        if x[i] < 0.0 { paid -= x[i] } else { received += x[i] }
+        let j: u64 = 0
+        while j < n && z[j] < y[i] { j += 1 }
+        if j < n && z[j] == y[i] { z[len+j] += x[i] }
+        else {
+            let k = n
+            while k > j { z[k] = z[k-1]
+                z[len+k] = z[len+k-1]
+                k -= 1 }
+            z[j] = y[i]
+            z[len+j] = x[i]
+            n += 1
+        }
+    }
+    if n <= 1 {
+        z[0] = if len < 2 || paid == 0.0 { 0.0 } else { received/paid-1.0 }
+        return 1
+    }
+    let first = z[0]
+    let span = (z[n-1]-first)/365.25
+    let capital = 0.0
+    let count: u64 = 0
+    let flips: u64 = 0
+    for i in 0..n {
+        let v = z[len+i]
+        if v == 0.0 { continue }
+        let t = (z[i]-first)/365.25
+        capital -= v*(1.0-t/span)
+        if count > 0 && (v < 0.0) != (z[len+count-1] < 0.0) {
+            z[2*len+flips] = 0.5*(t+z[count-1])
+            flips += 1
+        }
+        z[count] = t
+        z[len+count] = v
+        z[5*len+count] = v
+        count += 1
+    }
+    n = count
+    if n == 0 { z[0] = 0.0
+        return 1 }
+    // Each shifted derivative eliminates one sign change. Its roots separate
+    // those of the preceding sum. Rebuild coefficients to avoid storing a triangle.
+    let level = if flips > 0 { flips-1 } else { 0 }
+    let roots: u64 = 0
+    let best = std.f64.NAN
+    let distance = std.f64.INFINITY
+    while true {
+        for i in 0..n { z[len+i] = z[5*len+i] }
+        for j in 0..level {
+            let scale = 0.0
+            for i in 0..n {
+                z[len+i] *= z[2*len+j]-z[i]
+                if std.f64.abs(z[len+i]) > scale { scale = std.f64.abs(z[len+i]) }
+            }
+            if scale == 0.0 { return -2 }
+            for i in 0..n { z[len+i] /= scale }
+        }
+        let a = std.f64.ln(0.000001)
+        let found: u64 = 0
+        for j in 0..roots+1 {
+            let b = if j == roots { std.f64.ln(1000001.0) } else { z[3*len+j] }
+            let va = npv(z,n,len,a)
+            let vb = npv(z,n,len,b)
+            if va == 0.0 || (va < 0.0) != (vb < 0.0) || (vb == 0.0 && j == roots) {
+                let low = a
+                let high = b
+                if va == 0.0 { high = low }
+                for step in 0..80 {
+                    let mid = (low+high)*0.5
+                    let v = npv(z,n,len,mid)
+                    if v == 0.0 { low = mid
+                        high = mid
+                        break }
+                    if (v < 0.0) == (va < 0.0) { low = mid }
+                    else { high = mid }
+                }
+                let u = (low+high)*0.5
+                if found >= len { return -2 }
+                z[4*len+found] = u
+                found += 1
+                let rate = std.f64.expm1(u)
+                if level == 0 && std.f64.abs(rate-0.1) < distance {
+                    best = rate
+                    distance = std.f64.abs(rate-0.1)
+                }
+            }
+            a = b
+        }
+        if level == 0 { break }
+        roots = found
+        for i in 0..roots { z[3*len+i] = z[4*len+i] }
+        level -= 1
+    }
+    if best != best && capital > 1e-12*(paid+received) {
+        let total = (received-paid)/capital
+        best = if total <= -1.0 { -1.0 } else { std.f64.expm1(std.f64.ln(1.0+total)/span) }
+    }
+    z[0] = best
+    1
+}
+
+// Rows contain entry, exit, signed quantity and fees. Missing exits remain open.
+priv fn trade_returns(x: [f64], logarithmic: bool, mut z: [f64]) -> i32 {
+    if x.len()%4 != 0 { return -2 }
+    let n: u64 = 0
+    for i in 0..x.len()/4 {
+        let entry = x[4*i]
+        let close = x[4*i+1]
+        let qty = x[4*i+2]
+        let fees = x[4*i+3]
+        if close != close { continue }
+        if !(entry > 0.0 && close > 0.0) || qty == 0.0 { return -2 }
+        let v = if logarithmic { std.f64.ln(close/entry) } else { (close-entry)/entry }
+        z[n] = (if qty < 0.0 { -v } else { v })-fees/(entry*std.f64.abs(qty))
+        n += 1
+    }
+    (n+1).to_i32()
+}

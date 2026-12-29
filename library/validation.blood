@@ -1,0 +1,137 @@
+namespace risk
+
+priv fn natural(v: f64) -> bool {
+    v >= 0.0 && v <= 2147483647.0 && v == std.f64.floor(v)
+}
+
+// Input [n,train,test,step,embargo,expanding] or [n,splits,embargo].
+// A fold stores the end and start of its two training ranges, then the test range.
+priv fn windows(x: [f64], op: u32, mut z: [f64]) -> i32 {
+    for v in x { if !natural(v) { return -2 } }
+    let used: u64 = 0
+    if op == 214 {
+        if x.len() != 6 || x[1] < 1.0 || x[2] < 1.0 || x[3] < 1.0 || x[5] > 1.0 { return -2 }
+        let stop = x[1]
+        while stop+x[4]+x[2] <= x[0] {
+            if used+4 > z.len() { return -2 }
+            z[used] = if x[5] == 1.0 { 0.0 } else { stop-x[1] }
+            z[used+1] = stop
+            z[used+2] = stop+x[4]
+            z[used+3] = stop+x[4]+x[2]
+            stop += x[3]
+            used += 4
+        }
+    } else {
+        if x.len() != 3 || x[1] < 2.0 { return -2 }
+        let n = x[0].to_u64()
+        let k = x[1].to_u64()
+        let count = if k < n { k } else { n }
+        for i in 0..count {
+            let start = (i*n/count).to_f64()
+            let stop = ((i+1)*n/count).to_f64()
+            let left = if start > x[2] { start-x[2] } else { 0.0 }
+            let right = if stop+x[2] < x[0] { stop+x[2] } else { x[0] }
+            if left > 0.0 || right < x[0] {
+                if used+4 > z.len() { return -2 }
+                z[used] = left
+                z[used+1] = right
+                z[used+2] = start
+                z[used+3] = stop
+                used += 4
+            }
+        }
+    }
+    (used/4+1).to_i32()
+}
+
+priv fn tail_profile(x: [f64], y: [f64], q: f64, mut z: [f64]) -> i32 {
+    if z.len() < 6 || !(q >= 0.0 && q <= 1.0) || (y.len() != 0 && y.len() != x.len()) { return -2 }
+    let n: u64 = 0
+    let wins: f64 = 0.0
+    let mean = 0.0
+    for i in 0..x.len() {
+        let b = if y.len() == 0 { 0.0 } else { y[i] }
+        if x[i] != x[i] || b != b { continue }
+        z[n] = std.f64.abs(x[i])
+        n += 1
+        mean += x[i]
+        if x[i] > b { wins += 1.0 }
+    }
+    if n < 5 {
+        for i in 0..6 { z[i] = std.f64.NAN }
+        return 1
+    }
+    mean /= n.to_f64()
+    sort_values(mut z,n)
+    let cutoff = quant(z,n,q)
+    let kept: f64 = 0.0
+    let positive: f64 = 0.0
+    let total = 0.0
+    let gains: u64 = 0
+    let v2 = 0.0
+    let v4 = 0.0
+    for i in 0..x.len() {
+        let b = if y.len() == 0 { 0.0 } else { y[i] }
+        if x[i] != x[i] || b != b { continue }
+        let v = x[i]
+        let d = (v-mean)*(v-mean)
+        v2 += d
+        v4 += d*d
+        if std.f64.abs(v) < cutoff {
+            kept += 1.0
+            if v > b { positive += 1.0 }
+        }
+        if v > 0.0 { z[gains] = v
+            gains += 1
+            total += v }
+    }
+    let base = wins/n.to_f64()
+    let stripped = if kept >= 5.0 { positive/kept } else { base }
+    let delta = if stripped < base { base-stripped } else { 0.0 }
+    let concentration = 0.0
+    if gains > 1 {
+        sort_values(mut z,gains)
+        let start = std.f64.ceil(q*(gains-1).to_f64()).to_u64()
+        for i in start..gains { concentration += z[i]/total }
+    }
+    z[0] = 0.5*(concentration+if delta > 0.15 { 1.0 } else { delta/0.15 })
+    z[1] = concentration
+    z[2] = if v2 > 0.0 { v4*n.to_f64()/(v2*v2)-3.0 } else { 0.0 }
+    z[3] = base
+    z[4] = stripped
+    z[5] = delta
+    1
+}
+
+priv fn oos(x: [f64], y: [f64], mut z: [f64]) -> i32 {
+    if z.len() < 9 || (y.len() != 0 && y.len() != 2*x.len()) { return -2 }
+    let values = [std.f64.NAN;9]
+    let positive: f64 = 0.0
+    for k in 0..3 {
+        if k > 0 && y.len() == 0 { break }
+        let n: u64 = 0
+        for i in 0..x.len() {
+            let v = if k == 0 { x[i] } else { y[(k-1)*x.len()+i] }
+            if k == 0 && v > 0.0 { positive += 1.0 }
+            if std.f64.abs(v) < std.f64.INFINITY {
+                z[n] = v
+                n += 1
+            }
+        }
+        if n == 0 { continue }
+        sort_values(mut z,n)
+        if k == 0 {
+            values[0] = quant(z,n,0.1)
+            values[1] = quant(z,n,0.5)
+            values[2] = quant(z,n,0.9)
+            values[3] = quant(z,n,0.75)-quant(z,n,0.25)
+            values[4] = if n == 1 { z[0] } else { quant(z,n-1,0.5) }
+        } else if k == 1 {
+            values[6] = quant(z,n,0.1)
+            values[7] = quant(z,n,0.5)
+        } else { values[8] = quant(z,n,0.9) }
+    }
+    if x.len() > 0 { values[5] = positive/x.len().to_f64() }
+    for i in 0..9 { z[i] = values[i] }
+    1
+}

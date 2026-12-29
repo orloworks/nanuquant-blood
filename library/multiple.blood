@@ -1,0 +1,126 @@
+namespace risk
+
+// The stationary bootstrap uses the same sampled time indices for every row.
+// Evaluate the symmetric spectral kernel directly on circular autocovariances.
+priv fn multiple(x: [f64], t: u64, op: u32, q: f64, seed: f64, mut z: [f64]) -> i32 {
+    if t < 11 || x.len()%t != 0 || !natural(q) || q < 1.0 || q > 1000000.0 || !(seed >= 0.0 && seed <= 9007199254740991.0) { return -2 }
+    let m = x.len()/t
+    if m == 0 || z.len() < 10*m+2*t+8 { return -2 }
+    let indices = t
+    let means = 2*t
+    let scale = means+m
+    let stat = scale+m
+    let sums = stat+m
+    let order = sums+m
+    let hits = order+m
+    let n: u64 = 0
+    for j in 0..t {
+        let ok = true
+        for i in 0..m {
+            let v = x[i*t+j]
+            if v != v { ok = false }
+            if std.f64.abs(v) == std.f64.INFINITY { return -2 }
+        }
+        if ok { z[indices+n] = j.to_f64()
+            n += 1 }
+    }
+    if n < 11 { return -2 }
+    let size = n.to_f64()
+    let block = 0.0
+    for i in 0..m {
+        let sum = 0.0
+        for j in 0..n {
+            z[j] = x[i*t+z[indices+j].to_u64()]
+            sum += z[j]
+        }
+        z[means+i] = sum/size
+        block += block_length(z,n,false)/m.to_f64()
+    }
+    if block < 1.0 { block = 1.0 }
+    if block > size { block = size }
+    let rho = 1.0-1.0/block
+    let observed = -std.f64.INFINITY
+    for i in 0..m {
+        let variance = 0.0
+        let power: f64 = 1.0
+        for j in 0..n { z[j] = x[i*t+z[indices+j].to_u64()]-z[means+i] }
+        if op != 222 {
+            for lag in 0..n {
+                if power < 1e-18 { break }
+                let cov = 0.0
+                for j in 0..n { cov += z[j]*z[(j+lag)%n] }
+                variance += cov*power*(if lag == 0 { 1.0 } else { 2.0*(1.0-lag.to_f64()/size) })
+                power *= rho
+            }
+            if variance <= 0.0 { return -2 }
+        }
+        z[scale+i] = if op == 222 { 1.0 } else { std.f64.sqrt(variance)/size }
+        let value = z[means+i]/z[scale+i]
+        z[stat+i] = value
+        if value > observed { observed = value }
+        let k = i
+        while k > 0 && z[stat+z[order+k-1].to_u64()] < value {
+            z[order+k] = z[order+k-1]
+            k -= 1
+        }
+        z[order+k] = i.to_f64()
+        z[hits+i] = 1.0
+    }
+    if op == 223 && observed < 0.0 { observed = 0.0 }
+    let bound = -std.f64.sqrt(2.0*std.f64.ln(std.f64.ln(size)))
+    let lower: f64 = 1.0
+    let upper: f64 = 1.0
+    let consistent: f64 = 1.0
+    for path in 0..q.to_u64() {
+        let state = stream(seed.to_u64(),path)
+        let index: u64 = 0
+        for i in 0..m { z[sums+i] = 0.0 }
+        for j in 0..n {
+            if j == 0 || fresh(mut state,block) { index = pick(mut state,n) }
+            else { index = (index+1)%n }
+            for i in 0..m { z[sums+i] += x[i*t+z[indices+index].to_u64()] }
+        }
+        let hi = if op == 223 { 0.0 } else { -std.f64.INFINITY }
+        let lo = 0.0
+        let mid = 0.0
+        for j in 0..m {
+            let i = z[order+m-j-1].to_u64()
+            let avg = z[sums+i]/size
+            let v = (avg-z[means+i])/z[scale+i]
+            let raw = avg/z[scale+i]
+            let a = if z[means+i] > 0.0 { v } else { raw }
+            let b = if z[stat+i] >= bound { v } else { raw }
+            if a > lo { lo = a }
+            if b > mid { mid = b }
+            if v > hi { hi = v }
+            if hi >= z[stat+i] { z[hits+i] += 1.0 }
+        }
+        if hi >= observed { upper += 1.0 }
+        if lo >= observed { lower += 1.0 }
+        if mid >= observed { consistent += 1.0 }
+    }
+    if op == 222 {
+        z[0] = upper/(q+1.0)
+        z[1] = observed*std.f64.sqrt(size)
+        z[2] = q
+        z[3] = block
+    } else if op == 223 {
+        z[0] = consistent/(q+1.0)
+        z[1] = lower/(q+1.0)
+        z[2] = upper/(q+1.0)
+        z[3] = observed
+        z[4] = q
+        z[5] = block
+    } else {
+        let adjusted = 0.0
+        for j in 0..m {
+            let i = z[order+j].to_u64()
+            if z[hits+i] > adjusted { adjusted = z[hits+i] }
+            z[i] = adjusted/(q+1.0)
+            z[m+i] = z[stat+i]
+        }
+        z[2*m] = q
+        z[2*m+1] = block
+    }
+    1
+}

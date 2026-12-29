@@ -1,0 +1,92 @@
+namespace risk
+
+// One row per method with the six axis lengths. Last axis varies fastest.
+priv fn grid(x: [f64], cap: f64, mut z: [f64]) -> i32 {
+    if x.len()%7 != 0 || !natural(cap) || cap > 1000000.0 || z.len() < 7*cap.to_u64() { return -2 }
+    let rows: u64 = 0
+    for i in 0..x.len()/7 {
+        let count: u64 = 1
+        for j in 1..7 {
+            let v = x[7*i+j]
+            if !natural(v) { return -2 }
+            count *= v.to_u64()
+            if count > cap.to_u64() { count = cap.to_u64() }
+        }
+        for index in 0..count {
+            if rows == cap.to_u64() { return (rows+1).to_i32() }
+            let rest = index
+            z[7*rows] = x[7*i]
+            for k in 0..6 {
+                let j = 6-k
+                let radix = x[7*i+j].to_u64()
+                z[7*rows+j] = (rest%radix).to_f64()
+                rest /= radix
+            }
+            rows += 1
+        }
+    }
+    (rows+1).to_i32()
+}
+
+// Sweep rows are rebalance plans, scored on the post-warmup return stream.
+priv fn plateau(x: [f64], y: [f64], t: u64, limit: f64, mut z: [f64]) -> i32 {
+    if t == 0 || x.len()%t != 0 || y.len()%8 != 0 || y.len() == 0 { return -2 }
+    let base = 4*(x.len()/t)+4*t+10
+    let n = y.len()/8
+    if z.len() < base+5*n+6 { return -2 }
+    let best: u64 = 0
+    let viable = false
+    let worst = std.f64.INFINITY
+    let high = -std.f64.INFINITY
+    let baseline = 0.0
+    let found = false
+    for i in 0..n {
+        let row = y[i*8..i*8+8]
+        let rc = backtest(x,row,t,253,mut z)
+        if rc < 1 { return -2 }
+        let days = (rc.to_u64()-6)/3
+        let sum = 0.0
+        let value: f64 = 1.0
+        let peak: f64 = 1.0
+        let dd = 0.0
+        for j in 0..days {
+            sum += z[j]
+            value *= 1.0+z[j]
+            if value > peak { peak = value }
+            let draw = value/peak-1.0
+            if draw < dd { dd = draw }
+        }
+        let score = if days < 2 { 0.0 } else { div0(sum/days.to_f64(),sample_sd(z,0,days,days))*std.f64.sqrt(252.0) }
+        if score > high { high = score }
+        if score < worst { worst = score }
+        if row[0] == 0.0 && !found { baseline = score
+            found = true }
+        z[base+i] = score
+        let k = base+n+i*4
+        z[k] = score
+        z[k+1] = dd
+        z[k+2] = if days < 2 { 0.0 } else { ratio(std.f64.pow(value,252.0/days.to_f64())-1.0,-dd) }
+        z[k+3] = value-1.0
+        if (dd > limit && !viable) || ((dd > limit || !viable) && score > z[base+best]) { best = i }
+        if dd > limit { viable = true }
+    }
+    let top = z[base+best]
+    let width: f64 = 0.0
+    let beat: f64 = 0.0
+    for i in 0..n {
+        if z[base+i] >= top-std.f64.abs(top)*0.1 { width += 1.0 }
+        if z[base+i] > baseline { beat += 1.0 }
+    }
+    width /= n.to_f64()
+    beat /= n.to_f64()
+    let smooth = if high > worst { clip(1.0-sample_sd(z,base,n,n)/(high-worst)) } else { 1.0 }
+    let relative = if top > 0.0 && worst > 0.0 { worst/top } else { 0.0 }
+    for i in 0..4*n { z[i] = z[base+n+i] }
+    z[4*n] = best.to_f64()
+    z[4*n+1] = clip(0.4*width+0.3*smooth+0.2*relative+0.1*beat)
+    z[4*n+2] = width
+    z[4*n+3] = smooth
+    z[4*n+4] = relative
+    z[4*n+5] = beat
+    1
+}

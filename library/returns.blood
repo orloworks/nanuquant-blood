@@ -1,0 +1,139 @@
+namespace risk
+
+priv fn ratio(a: f64, b: f64) -> f64 {
+    if b != 0.0 { return a / b }
+    if a > 0.0 { return std.f64.INFINITY }
+    0.0
+}
+
+priv fn div0(a: f64, b: f64) -> f64 {
+    if b == 0.0 { return 0.0 }
+    a / b
+}
+
+// Operations 1–5 share the reduction algorithm used by the benchmark library.
+priv fn scalar(x: [f64], op: u32, periods: f64, param: f64, rf: f64, mut work: [f64]) -> i32 {
+    let n: u64 = 0
+    let sum = 0.0
+    let wins: f64 = 0.0
+    let losses: f64 = 0.0
+    let pos = 0.0
+    let neg = 0.0
+    let best = -std.f64.INFINITY
+    let worst = std.f64.INFINITY
+    let streak: f64 = 0.0
+    let longest: f64 = 0.0
+    let product = 1.0
+    let peak = 1.0
+    let wealth = 1.0
+    let dd = 0.0
+    let current = 0.0
+    let pain = 0.0
+    let loss_sq = 0.0
+    let sum_sq = 0.0
+    let logs = 0.0
+    let negative = false
+    let ruined = false
+    let excess_product = 1.0
+    let threshold = if op == 20 { std.f64.pow(1.0 + param, 1.0 / periods) - 1.0 } else { 0.0 }
+    for v in x {
+        if v != v { continue }
+        let r = if op == 4 || op == 5 || op == 20 || op == 30 || op == 47 || op == 48 { v - rf / periods - threshold } else { v }
+        work[n] = r
+        n += 1
+        sum += r
+        sum_sq += r * r
+        if r > best { best = r }
+        if r < worst { worst = r }
+        if r > 0.0 {
+            wins += 1.0
+            pos += r
+        } else if r < 0.0 {
+            losses += 1.0
+            neg += r
+        }
+        if (op == 16 && r > 0.0) || (op == 17 && r < 0.0) {
+            streak += 1.0
+            if streak > longest { longest = streak }
+        } else if r != 0.0 || param == 0.0 { streak = 0.0 }
+        let shortfall = if op == 2 { r - param } else { r }
+        if shortfall < 0.0 { loss_sq += shortfall * shortfall }
+        product *= 1.0 + r
+        if op == 22 { excess_product *= 1.0 + r - rf / periods }
+        if op == 27 {
+            if r == -1.0 { ruined = true }
+            if r < -1.0 { negative = !negative }
+            logs += std.f64.ln(std.f64.abs(1.0 + r))
+        }
+        wealth *= 1.0 + r
+        if wealth <= 0.0 { wealth = 0.0 }
+        if wealth > peak { peak = wealth }
+        current = wealth / peak - 1.0
+        if current < dd { dd = current }
+        pain += current * current
+    }
+    if n == 0 { return -1 }
+    let size = n.to_f64()
+    let active = wins + losses
+    let mean = sum / size
+    let win = div0(pos, wins)
+    let loss = div0(neg, losses)
+    let rate = div0(wins, active)
+    let pf = ratio(pos, -neg)
+    let payoff = ratio(win, -loss)
+    let ulcer = std.f64.sqrt(div0(pain, size - 1.0))
+    let scale = std.f64.sqrt(periods)
+    let sd = if n > 1 { sample_sd(work, 0, n, n) } else { 0.0 }
+    let downside = std.f64.sqrt(div0(loss_sq, if op == 5 { size - param } else { size }))
+    let sortino = ratio(mean, downside) * scale
+    let annual = if product < 0.0 { -std.f64.INFINITY } else { std.f64.pow(product, periods / size) - 1.0 }
+    let val = match op {
+        1 => sd * scale,
+        2 => downside * scale,
+        3 => dd,
+        4 => div0(mean, sd) * scale,
+        5 => if size <= param { 0.0 } else { sortino },
+        6 => product - 1.0,
+        7 => annual,
+        8 => if param == 0.0 { mean } else { div0(sum, active) },
+        9 => win,
+        10 => loss,
+        11 => best,
+        12 => worst,
+        13 => if param == 0.0 { wins / size } else { rate },
+        14 => payoff,
+        15 => pf,
+        16 => longest,
+        17 => longest,
+        18 => ulcer,
+        19 => ratio(annual, -dd),
+        20 => if n < 2 || param <= -1.0 || active == 0.0 { std.f64.NAN } else { pf },
+        21 => ratio(sum, -neg),
+        22 => ratio(excess_product - 1.0, ulcer),
+        23 => if active == 0.0 { 0.0 } else if wins == 0.0 { -std.f64.INFINITY } else { rate - (1.0-rate) / payoff },
+        24 => div0(mean, sd),
+        25 => ratio(std.f64.abs(sum), -dd),
+        26 => active / size,
+        27 => if ruined { -1.0 } else if negative { std.f64.NAN } else { std.f64.expm1(logs / size) },
+        28 => div0(annual, active / size),
+        29 => pf * rate * payoff,
+        30 => sortino / std.f64.sqrt(2.0),
+        31 => std.f64.sqrt(size) * div0(mean, sd),
+        32 => rate * win + (1.0 - rate) * loss,
+        33 => std.f64.pow((1.0-rate) / (1.0+rate), size),
+        34 => sum_sq,
+        35 => if sum_sq == 0.0 { std.f64.NAN } else { 1.0 / sum_sq },
+        36 => sum,
+        37 => current,
+        38 => sd,
+        39 => mean,
+        _ => extra(mut work, n, op, mean, sd, param, worst, pos, neg, losses, pf, scale, sortino)
+    }
+    work[0] = val
+    1
+}
+
+priv fn prices(x: [f64], mut z: [f64]) -> i32 {
+    for i in 1..x.len() { z[i-1] = x[i]/x[i-1]-1.0 }
+    1
+}

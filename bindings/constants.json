@@ -1,0 +1,136 @@
+{
+  "ANNUALIZATION_PERIODS": {
+    "D": 252,
+    "W": 52,
+    "M": 12,
+    "H": 1638,
+    "min": 98280,
+    "s": 5896800
+  },
+  "CASH_OVERLAY_PROFILES": {
+    "conservative": {
+      "endogMul": 0.65,
+      "ddMul": 0.85
+    },
+    "moderate": {
+      "endogMul": 0.5,
+      "ddMul": 0.75
+    },
+    "aggressive": {
+      "endogMul": 0.35,
+      "ddMul": 0.6
+    }
+  },
+  "DEFAULT_PIPELINE_CONFIG": {
+    "allocationMethod": "inverse_volatility",
+    "covarianceMethod": "ledoit_wolf",
+    "ewmaHalfLife": 63,
+    "minWeight": 0.02,
+    "maxWeight": 0.6,
+    "driftThreshold": 0.05
+  },
+  "HRP_CASH_VOL_THRESHOLD": 0.01,
+  "OBJECTIVE_LABELS": {
+    "max_return": "Max Return",
+    "max_sharpe": "Max Sharpe",
+    "min_drawdown": "Min Drawdown",
+    "min_volatility": "Min Volatility",
+    "max_calmar": "Max Calmar",
+    "max_smart_sharpe": "Max Smart Sharpe",
+    "max_smart_sortino": "Max Smart Sortino",
+    "max_serenity": "Max Serenity",
+    "min_avg_drawdown": "Min Avg Drawdown",
+    "min_ulcer": "Min Ulcer Index",
+    "min_drawdown_days": "Min Drawdown Days"
+  },
+  "ROLLING_WINDOW_DAYS": {
+    "1M": 21,
+    "3M": 63,
+    "6M": 126,
+    "1Y": 252,
+    "2Y": 504,
+    "3Y": 756,
+    "5Y": 1260
+  },
+  "TRUST_BAND_PRESETS": {
+    "lenient": [
+      {
+        "deviation": 0,
+        "multiplier": 1
+      },
+      {
+        "deviation": 0.1,
+        "multiplier": 0.9
+      },
+      {
+        "deviation": 0.25,
+        "multiplier": 0.7
+      },
+      {
+        "deviation": 0.4,
+        "multiplier": 0.35
+      },
+      {
+        "deviation": 0.6,
+        "multiplier": 0.1
+      }
+    ],
+    "default": [
+      {
+        "deviation": 0,
+        "multiplier": 1
+      },
+      {
+        "deviation": 0.05,
+        "multiplier": 1
+      },
+      {
+        "deviation": 0.1,
+        "multiplier": 0.9
+      },
+      {
+        "deviation": 0.2,
+        "multiplier": 0.75
+      },
+      {
+        "deviation": 0.35,
+        "multiplier": 0.5
+      },
+      {
+        "deviation": 0.5,
+        "multiplier": 0.1
+      }
+    ],
+    "strict": [
+      {
+        "deviation": 0,
+        "multiplier": 1
+      },
+      {
+        "deviation": 0.03,
+        "multiplier": 0.9
+      },
+      {
+        "deviation": 0.07,
+        "multiplier": 0.75
+      },
+      {
+        "deviation": 0.15,
+        "multiplier": 0.5
+      },
+      {
+        "deviation": 0.25,
+        "multiplier": 0.25
+      },
+      {
+        "deviation": 0.35,
+        "multiplier": 0.1
+      }
+    ]
+  },
+  "VAR_SIGMA_MAP": {
+    "0.9": 1.282,
+    "0.95": 1.645,
+    "0.99": 2.326
+  }
+}
