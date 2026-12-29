@@ -1,0 +1,62 @@
+name: Publish Blood packages
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        required: true
+        default: check
+        options: [check, pypi, npm, both]
+permissions:
+  contents: read
+concurrency: registry-release
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.14.0
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update && sudo apt-get install -y lld-19 clang-19
+      - run: ./setup.sh --hybrid
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: ./library/build.sh && python3 compat/build.py
+      - run: python3 registry/build.py && ./registry/check.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: registry
+          path: dist/registry/
+          if-no-files-found: error
+  pypi:
+    needs: build
+    if: inputs.target == 'pypi' || inputs.target == 'both'
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: registry
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: pypi/
+  npm:
+    needs: build
+    if: inputs.target == 'npm' || inputs.target == 'both'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: registry
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.14.0
+      - run: npm publish npm/*.tgz --access public --ignore-scripts --provenance
