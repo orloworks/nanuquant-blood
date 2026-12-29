@@ -1,5 +1,9 @@
 # NanuQuant Blood
 
+## Four-way comparison across 24 metrics
+
+See the [full suite results](scale24/RESULTS.md), [interactive chart](scale24/charts.html), [raw timings](scale24/samples.jsonl) and [adoption decisions](scale24/README.md). The size sweep goes through ten million returns. Run `./scale24/reproduce.sh` to reproduce it.
+
 ## Standalone rewrite status
 
 The [standalone compatibility audit](pure/README.md) still reports failures in both bindings. Keep the current production packages. The numerical checks and timings below cover narrower workloads.
