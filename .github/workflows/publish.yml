@@ -21,7 +21,13 @@ jobs:
         with:
           node-version: 26.14.0
       - uses: astral-sh/setup-uv@v6
-      - run: sudo apt-get update && sudo apt-get install -y lld-19 clang-19
+      - name: Select LLVM 19
+        run: |
+          if [ ! -x /usr/lib/llvm-19/bin/wasm-ld ] || [ ! -x /usr/lib/llvm-19/bin/clang ]; then
+            sudo apt-get update
+            sudo apt-get install -y lld-19 clang-19
+          fi
+          echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
       - run: ./setup.sh --hybrid
         env:
           GH_TOKEN: ${{ github.token }}
@@ -59,4 +65,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26.14.0
-      - run: npm publish npm/*.tgz --access public --ignore-scripts --provenance
+      - run: npm publish ./npm/*.tgz --access public --ignore-scripts --provenance
