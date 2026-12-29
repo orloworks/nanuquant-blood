@@ -1,5 +1,9 @@
 # NanuQuant Blood
 
+## Compatibility releases
+
+See the [build and install instructions, test results and adoption decisions](compat/RESULTS.md), [dispatch rules](compat/README.md) and [100,000-point plateau sweep](compat/chart.html). The replacement packages retain upstream code for unsupported paths.
+
 ## Blood library
 
 The [expanded native and WASM packages](library/README.md) have their own [verification inventory](library/coverage.json) and [benchmark](library/BENCHMARK.md). See the [interactive chart](library/charts.html) and [raw observations](library/timings.json). Use `./verify-library.sh` to rebuild and test them.

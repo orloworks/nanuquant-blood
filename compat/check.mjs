@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import * as candidate from "nanuquant-ts";
+import * as reference from "../ts/dist/index.mjs";
+
+const require = createRequire(import.meta.url);
+const cjs = require("nanuquant-ts");
+assert.deepEqual(Object.keys(candidate).sort(), Object.keys(reference).sort());
+const x = Array.from({ length: 4 }, (_, i) =>
+  Array.from(
+    { length: 504 },
+    (_, j) => Math.sin(i + j * (i + 1)) * 0.02 + 0.0001,
+  ),
+);
+const sweep = {
+  methods: ["equal_weight", "inverse_volatility"],
+  lookbacks: [12, 32, 80],
+  frequencies: ["weekly", "monthly"],
+  maxWeights: [0.4, 0.7],
+  driftThresholds: [0, 0.05],
+  ewmaHalfLifes: [63],
+  transactionCosts: [0, 5],
+};
+function compare(actual, expected) {
+  if (typeof expected === "number" && Number.isFinite(expected)) {
+    assert.ok(
+      Math.abs(actual - expected) <= 1e-12 + 1e-9 * Math.abs(expected),
+      `${actual} differs from ${expected}`,
+    );
+  } else if (expected && typeof expected === "object") {
+    assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort());
+    for (const key of Object.keys(expected))
+      compare(actual[key], expected[key]);
+  } else assert.deepEqual(actual, expected);
+}
+const Instance = WebAssembly.Instance;
+let calls = 0;
+WebAssembly.Instance = class extends Instance {
+  constructor(...args) {
+    super(...args);
+    calls++;
+  }
+};
+for (const api of [candidate, cjs]) {
+  for (const options of [
+    sweep,
+    { ...sweep, gridMode: "sample", maxGridPoints: 11 },
+    { ...sweep, methods: ["hrp"] },
+  ]) {
+    compare(
+      api.runPlateauSweep(options, x),
+      reference.runPlateauSweep(options, x),
+    );
+  }
+}
+assert.equal(calls, 2);
+console.log(
+  "ESM and CommonJS exports, WASM activation, exhaustive, sampled and HRP results passed",
+);
+
+// Exercise the sampled planner without materializing a billion configurations.
+const large = {
+  ...sweep,
+  gridMode: "sample",
+  maxGridPoints: 2000,
+  lookbacks: Array.from({ length: 400 }, (_, i) => i + 5),
+  maxWeights: Array.from({ length: 250 }, (_, i) => 0.25 + i / 400),
+  driftThresholds: Array.from({ length: 250 }, (_, i) => i / 1000),
+  transactionCosts: Array.from({ length: 20 }, (_, i) => i),
+};
+const sampled = candidate.runPlateauSweep(large, x);
+assert.equal(sampled.totalGridPoints, 1002500000);
+assert.equal(sampled.grid.length, 2000);
+assert.equal(sampled.sampled, true);
+compare(sampled, reference.runPlateauSweep(large, x));
+console.log("2,000 reproducibly sampled points from 1,002,500,000 matched");

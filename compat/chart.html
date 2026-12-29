@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>100,000 portfolio configurations</title>
+<style>
+body{font:15px/1.4 system-ui,sans-serif;margin:18px;color:var(--foreground,#23364b)}
+section{display:grid;grid-template-columns:8em 1fr 5em;gap:10px;align-items:center;margin:15px 0}
+b{text-align:right;font-variant-numeric:tabular-nums}
+small{display:block;opacity:.76}i{display:block;height:19px;border-radius:3px}
+h2{font-size:19px;margin:0 0 4px}p{margin:0;font-size:13px}
+@media(max-width:480px){body{font-size:13px;margin:8px}section{gap:5px}}
+</style><body><h2>100,000 portfolio configurations</h2>
+<p>Median elapsed time across three runs · lower is better</p><section><div>TypeScript<small>Full API</small></div>
+    <i style="width:96.476%;background:#8294ac"></i><b>38.59 s</b></section><section><div>Blood WASM<small>Full API</small></div>
+    <i style="width:35.382%;background:#109482"></i><b>14.15 s</b></section><section><div>Blood WASM<small>Packed</small></div>
+    <i style="width:34.302%;background:#5684c2"></i><b>13.72 s</b></section><section><div>Native Blood<small>Packed</small></div>
+    <i style="width:30.073%;background:#5684c2"></i><b>12.03 s</b></section><p>Full API includes grid construction, ranking and sensitivity. Packed calls take
+precomputed plans and return numeric arrays.</p></body></html>
