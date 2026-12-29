@@ -1,0 +1,67 @@
+namespace risk
+
+// mode 0 computes all five. Modes 1..5 select one output.
+@export("metrics")
+pub fn metrics(xs: [f64], width: u64, mode: u32, mut out: [f64]) -> i32 {
+    if width == 0 { return -1 }
+    let scale = std.f64.sqrt(252.0)
+    let j: u64 = 0
+    for row in 0..(xs.len() / width) {
+        let start = row * width
+        let n: u64 = 0
+        let sum = 0.0
+        let loss = 0.0
+        let wealth = 1.0
+        let peak = 1.0
+        let dd = 0.0
+        for i in start..(start + width) {
+            let x = xs[i]
+            if x != x { continue }
+            n += 1
+            if mode != 2 && mode != 3 { sum += x }
+            if mode == 0 || mode == 2 || mode == 5 {
+                if x < 0.0 { loss += x * x }
+            }
+            if mode == 0 || mode == 3 {
+                wealth *= 1.0 + x
+                if wealth > peak { peak = wealth }
+                let d = wealth / peak - 1.0
+                if d < dd { dd = d }
+            }
+        }
+        if n == 0 { return -1 }
+        let mean = sum / n.to_f64()
+        let sd = 0.0
+        if n > 1 && (mode == 0 || mode == 1 || mode == 4) {
+            let ss = 0.0
+            for i in start..(start + width) {
+                let d = xs[i] - mean
+                if d == d { ss += d * d }
+            }
+            sd = std.f64.sqrt(ss / (n - 1).to_f64())
+        }
+        let down = std.f64.sqrt(loss / n.to_f64())
+        if mode == 0 || mode == 1 { out[j] = sd * scale
+            j += 1 }
+        if mode == 0 || mode == 2 { out[j] = down * scale
+            j += 1 }
+        if mode == 0 || mode == 3 { out[j] = dd
+            j += 1 }
+        if mode == 0 || mode == 4 {
+            out[j] = if sd > 0.0 { mean / sd * scale } else { 0.0 }
+            j += 1
+        }
+        if mode == 0 || mode == 5 {
+            out[j] = if down > 0.0 { mean / down * scale } else if mean > 0.0 { std.f64.INFINITY } else { 0.0 }
+            j += 1
+        }
+    }
+    1
+}
+
+test "starting capital" {
+    let x: [f64; 2] = [-0.5, 0.5]
+    let y: [f64; 1] = [0.0]
+    assert metrics(x, 2, 3, mut y) == 1
+    assert y[0] == -0.5
+}

@@ -32,3 +32,7 @@ Use release builds, one CPU thread per implementation, the same host and the sam
 Score native against Python/Polars and WASM against TypeScript. Also show both Blood targets against Python directly. Recommend a follow-up integration trial only if parity passes, primary throughput improves at least 2× in each session, primary peak RSS is at most 1.10× baseline and 252-return warm p95 is at most 1.10× baseline. Otherwise identify the missed thresholds and where each implementation wins. These are proposed adoption thresholds. Completing the experiment does not require a speedup.
 
 Provide one documented command that reproduces parity checks, benchmarks and report from a clean checkout with listed prerequisites. Save raw samples, environment manifest, per-workload comparisons and verdicts in the repo. Return the command, exit status, report path and unverified items. If a target cannot run, preserve the smallest reproduction and exact error, mark it unverified and finish the other comparisons. Keep private datasets out of Git.
+
+## Benchmark evidence
+
+See the [decision report](REPORT.md), [comparison charts](results/charts.html), [raw timings](results/samples.csv) and [methodology](METHODS.md). Run `./reproduce.sh` on the documented Linux host to regenerate the evidence. Run `python3 report.py` to recompute the tables and verdicts from the published data alone.

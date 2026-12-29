@@ -1,0 +1,34 @@
+{
+  "native": {
+    "baseline": "py",
+    "session_speedups": [
+      23.32371277356483,
+      25.548784858581303,
+      24.640995400970418
+    ],
+    "peak_ratio": 0.3275347781326716,
+    "tail_ratio": 0.01993173471683184,
+    "passed": {
+      "parity": false,
+      "throughput": true,
+      "RSS": true,
+      "p95": true
+    }
+  },
+  "wasm": {
+    "baseline": "ts",
+    "session_speedups": [
+      6.766406775062741,
+      6.820734646696565,
+      6.90901599564114
+    ],
+    "peak_ratio": 0.5670535653205026,
+    "tail_ratio": 0.08416817547157272,
+    "passed": {
+      "parity": false,
+      "throughput": true,
+      "RSS": true,
+      "p95": true
+    }
+  }
+}

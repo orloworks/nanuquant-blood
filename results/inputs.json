@@ -1,0 +1,17 @@
+{
+  ".work/0.bin": "75d1e5afb87205d56e9b0b880be60f4cfd04469643475324ece3a62bc6a82c53",
+  ".work/1.bin": "65499b99fd76d684129a4030ada0ef7c883d0ffb4476e58759879ce9b9033455",
+  ".work/2.bin": "521590e27c5b5595dd805a2b44e7ebcfcfe01123cb5761e5fb693ec461ed5580",
+  ".work/3.bin": "35a8669541a5a5ceb86a17f1ba98bb4b205f9651b4407bcaf6062c2d6e0ab845",
+  ".work/4.bin": "f9846e91bbc2a21191e9eda7def1ccdcad05b6973c07551da9d33770a1f4f4df",
+  ".work/apple.csv": "24c7604edfd5afe862ddb9f9535e2fd7351f43711bfc442bca52055e15e37bcd",
+  ".work/py/tests/fixtures/reference.json": "cda070033b52b9593f30cdea47f6191856f2f41e33a2a3a96b4993d1de993525",
+  ".work/ts/tests/fixtures/inputs.json": "3a8b011fba80dea158790cf92c471ea0073b627c55944ab153d4d53d3423f662",
+  ".work/py/tests/fixtures/ts_wave_d.json": "535b17c51fa7299385f9da5fbefec54b18a7c04b9d06fffd97d8d45f5a662869",
+  ".work/py/tests/.data_cache/SPY_max.parquet": "6c8463cc79eb4295fe59682dc29983ef8840056c933a70d5d941832ef8026a48",
+  ".work/py/tests/.data_cache/QQQ_max.parquet": "d2fd1704bd462ced0d79a6a67841f627977140c322fc0cacd16951e5d4994146",
+  ".work/py/tests/.data_cache/BND_max.parquet": "7a66d8fec10fb86d0625b5165988164f5d1eab5308dfb0fb09aa9757320df367",
+  ".work/ts/tests/fixtures/expected/gaps.json": "3e188858798c04437ea2b1e5a77d178e3d47927e49fb06674f995b3212bd59de",
+  ".work/ts/tests/fixtures/expected/resampling.json": "c9b6f8d9ba085d54d7df940d9d402709fa450f1794f7ab5c6fb2d258cbc355e4",
+  ".work/cases.json": "d379a9b90bc3b0b0eb3627d5553a9c77b4f17e783a4f22acd7beea5533e9f710"
+}

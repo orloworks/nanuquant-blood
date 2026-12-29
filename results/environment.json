@@ -1,0 +1,74 @@
+{
+  "system": "Linux-6.12.118+deb13-amd64-x86_64-with-glibc2.41",
+  "os": "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nNAME=\"Debian GNU/Linux\"\nVERSION_ID=\"13\"\nVERSION=\"13 (trixie)\"\nVERSION_CODENAME=trixie\nDEBIAN_VERSION_FULL=13.8\nID=debian\nHOME_URL=\"https://www.debian.org/\"\nSUPPORT_URL=\"https://www.debian.org/support\"\nBUG_REPORT_URL=\"https://bugs.debian.org/\"\n",
+  "cpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           39 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  20\nOn-line CPU(s) list:                     2-11,14-19\nOff-line CPU(s) list:                    0,1,12,13\nVendor ID:                               GenuineIntel\nModel name:                              13th Gen Intel(R) Core(TM) i9-13900HK\nCPU family:                              6\nModel:                                   186\nThread(s) per core:                      2\nCore(s) per socket:                      14\nSocket(s):                               1\nStepping:                                2\nCPU(s) scaling MHz:                      52%\nCPU max MHz:                             5400.0000\nCPU min MHz:                             400.0000\nBogoMIPS:                                5990.40\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf tsc_known_freq pni pclmulqdq dtes64 monitor ds_cpl vmx smx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb intel_pt sha_ni xsaveopt xsavec xgetbv1 xsaves split_lock_detect user_shstk avx_vnni dtherm ida arat pln pts hwp hwp_notify hwp_act_window hwp_epp hwp_pkg_req hfi vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid movdiri movdir64b fsrm md_clear serialize arch_lbr ibt flush_l1d arch_capabilities\nVirtualization:                          VT-x\nL1d cache:                               544 KiB (14 instances)\nL1i cache:                               704 KiB (14 instances)\nL2 cache:                                11.5 MiB (8 instances)\nL3 cache:                                24 MiB (1 instance)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-19\nVulnerability Gather data sampling:      Not affected\nVulnerability Indirect target selection: Not affected\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Not affected\nVulnerability Mds:                       Not affected\nVulnerability Meltdown:                  Not affected\nVulnerability Mmio stale data:           Not affected\nVulnerability Reg file data sampling:    Mitigation; Clear Register File\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Not affected\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; PBRSB-eIBRS SW sequence; BHI BHI_DIS_S\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Not affected\nVulnerability Tsx async abort:           Not affected\nVulnerability Vmscape:                   Mitigation; IBPB before exit to userspace",
+  "cores": [
+    2,
+    4,
+    6,
+    8,
+    10,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+  ],
+  "frequency_khz": {
+    "2": "5200000",
+    "4": "5400000",
+    "6": "5400000",
+    "8": "5200000",
+    "10": "5200000",
+    "14": "4100000",
+    "15": "4100000",
+    "16": "4100000",
+    "17": "4100000",
+    "18": "4100000",
+    "19": "4100000"
+  },
+  "flags": [
+    "--release --emit cdylib",
+    "--target wasm32-unknown-unknown",
+    "node --single-threaded",
+    "taskset -c CPU"
+  ],
+  "threads": {
+    "POLARS_MAX_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "NUMEXPR_NUM_THREADS": "1"
+  },
+  "python": "3.12.16 (main, Dec  1 2026, 15:53:36) [Clang 23.1.3 ]",
+  "versions": {
+    "numpy": "2.4.1",
+    "scipy": "1.17.0",
+    "polars": "1.37.1",
+    "nanuquant": "0.17.0"
+  },
+  "tools": {
+    "node": "v26.14.0",
+    "npm": "11.21.3",
+    "uv": "uv 0.13.12 (x86_64-unknown-linux-gnu)",
+    "clang": "Debian clang version 19.1.7 (3+b1)\nTarget: x86_64-pc-linux-gnu\nThread model: posix\nInstalledDir: /usr/lib/llvm-19/bin",
+    "wasm-ld": "Debian LLD 19.1.7",
+    ".work/blood": "blood 0.0.26 (#9278c48e, store vintage #33f2e756)"
+  },
+  "refs": {
+    "py": "dfafe08484468897f10c1bc613d7686d67aed42e",
+    "ts": "e840385a48a212bd727a957432acede842069764",
+    "mr": "30dfa6cf7ff3ba83019a363181961e561d0020aa"
+  },
+  "hashes": {
+    ".work/blood": "f6f1c44da629d35f7fc79dfb3fe16bbc4ed8aaeaba0877659229b579e2413f40",
+    ".work/risk.so": "08499629f8454950f6dbd3d139b0e43f95217f094c7be4fe871fc335414a6cbb",
+    ".work/risk.wasm": "8659ab03b3a8ba55de31a1f5d734fb261b230dca7fdf8eb93c934687087e808c",
+    "glue.mjs": "ba40fc8fb53826fee74c71071abcdf656e39df6a5980f2893f1872d277b8c107",
+    ".work/ts/dist/index.mjs": "a94a4c4e5e241f2d62aa7a1b8da80f41bbf230be65217b8adbb1c4839dc033c6",
+    "risk/lib.blood": "ac98ca2e451030fb1a53b207c5002f99896ef0ca1ce3413a749fc0328ff067a6"
+  },
+  "linkage": "linux-vdso.so.1 (0x00007f8b4ded9000)\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f8b4dcc3000)\n\t/lib64/ld-linux-x86-64.so.2 (0x00007f8b4dedb000)",
+  "seed": "default_rng(42) in shape order, parity default_rng(0..999)"
+}
