@@ -14,9 +14,9 @@
     "dist/libnanuquant.so": "a20c222c5effdcc19ef424bbaff9a1f724e99a4952b2e811d006c444f83988bd",
     "dist/nanuquant.wasm": "c783d220d4947b40edb166d5f676a97700258576ce67037134070624456383b3",
     ".work/ts/dist/index.mjs": "a94a4c4e5e241f2d62aa7a1b8da80f41bbf230be65217b8adbb1c4839dc033c6",
-    "dist/compat/nanuquant-0.17.0+blood.3-py3-none-linux_x86_64.whl": "354fac9dfa2aa1a17deaa8b5390660dc17f36aa2f3773af2495df030a6b9734d",
-    "dist/compat/nanuquant-ts-3.2.0-blood.3.tgz": "e86feb4fa77ac5e90dfc716e00329b6432530f5bd6b4e0c2d4a1eb43cca37a58",
-    ".work/release-check/node_modules/nanuquant-ts/dist/index.mjs": "e5485acff268101865d0c5ad1dbef6107f04d012a9ac4af9b9523c77eea37107"
+    "dist/compat/nanuquant-0.17.0+blood.4-py3-none-linux_x86_64.whl": "b5ca835bd5cff56653bde2f799f99449c25e8b17545ba38be25964178f4a5898",
+    "dist/compat/nanuquant-ts-3.2.0-blood.4.tgz": "4fae83bf4e709bc4926038e6d907eef355b982b2921285a5fdc95ac0d95255b3",
+    ".work/release-check/node_modules/nanuquant-ts/dist/index.mjs": "05962c5fe5dca4448eccd1fbfc593978b4528fc58123fa63630edf04dd9941db"
   },
   "inputs": {
     "1000": {

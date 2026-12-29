@@ -6,7 +6,7 @@
 
 [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26) is pre-alpha. Its release notes document breaking changes, including changes that can compile with different behavior. The [upstream project](https://github.com/anomalyco/blood#readme) also identifies gaps in ownership checking. Treat a compiler change as a port. Review the migration notes, rebuild both outputs from the same sources, verify the native ABI and WASM exports against the bindings, and rerun the correctness and performance suites. Never swap in a newer shared library or WASM module under older bindings.
 
-The native wheel loads code into the Python process. A crash can terminate the worker. A silent numerical error can produce a plausible result on either platform. Neither is handled by ordinary eligibility checks. The [benchmark](../hybrid/RESULTS.md) measured blood.3 on Linux and Node. Its timings do not establish blood.4 performance for HTML reports, optimizers or walk-forward strategy evaluation.
+The native wheel loads code into the Python process. A crash can terminate the worker. A silent numerical error can produce a plausible result on either platform. Neither is handled by ordinary eligibility checks. The [benchmark](../hybrid/RESULTS.md) measured blood.4 on Linux and Node. The [existing API workloads](../hybrid/README.md#existing-api-workloads) cover fixed examples of HTML generation, frontier optimization and walk-forward evaluation. Recheck the configurations and input sizes used by each consumer.
 
 ## Build a verified bundle
 

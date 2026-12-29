@@ -6,7 +6,7 @@ This benchmark measures two ways to migrate. Existing callers can replace the pa
 
 ## Reproduce
 
-The archived measurements use blood.3. Rebuilding from the current checkout evaluates blood.4 with automatic report integration. To reproduce the original implementation, use Git revision `7245bb3`.
+The current run uses the blood.4 wheel and npm archive. The [previous blood.3 results](https://github.com/orloworks/nanuquant-blood/blob/7245bb3/hybrid/RESULTS.md) are available for historical comparison. Remeasured baselines can vary between sessions.
 
 From a clean checkout with the [build prerequisites](../docs/quickstart.md), run the following command. It writes to this directory, so save any earlier measurements first.
 
@@ -30,9 +30,9 @@ Open the downloaded [interactive chart](charts.html) locally to switch between m
 | Raw ID | Implementation | Input to each public function |
 | --- | --- | --- |
 | py | Pinned upstream Python source | Polars Float64 Series |
-| native | Installed nanuquant 0.17.0+blood.3 | Polars Float64 Series |
+| native | Installed nanuquant 0.17.0+blood.4 | Polars Float64 Series |
 | ts | Pinned upstream TypeScript ESM build | JavaScript number array |
-| wasm | Installed nanuquant-ts 3.2.0-blood.3 ESM | JavaScript number array |
+| wasm | Installed nanuquant-ts 3.2.0-blood.4 ESM | JavaScript number array |
 
 Both Python workers use the same interpreter and dependencies. The upstream worker prepends the pinned source checkout to its import path. Both JS workers use the same Node executable. Each run uses a fresh process pinned to the same logical CPU. Polars, OpenMP, OpenBLAS, MKL and NumExpr thread limits are one. The runner rotates target order and alternates which input mode runs first. Processes run serially. Runtime housekeeping, JIT and garbage collection remain possible.
 
@@ -55,6 +55,16 @@ The primary comparison starts from the same raw buffer on each side. It prepares
 [Batch samples](batch.jsonl) store two nanosecond values per repetition, first the report alone and then the report including preparation. The same warmup counts and sample counts apply to all modes. The 28 batch workers run separately from the scalar workers. Comparisons are same-host session medians, not interleaved pairs.
 
 Run `python3 hybrid/check_speed.py` after generating the report to check that fusion beats 24 hybrid scalar calls on both large inputs for both packages. Set `--minimum` to try a stricter speedup threshold. This optional check is independent of correctness and compares calls within each package version.
+
+## Existing API workloads
+
+The [Python runner](applications.py) and [Node worker](applications.mjs) exercise functions that route eligible calculations through the fused kernel in blood.4. For these calls the application supplies a prepared input. The Python functions use the first 2,520 values of the synthetic 100,000-point series. Node uses four contiguous blocks of 2,520 values from that same file. Each original and hybrid package runs in a separate process pinned to the same CPU.
+
+- Python runs the summary, full metrics and HTML generation in sequence. The report clock is fixed to make the HTML comparable byte for byte.
+- Node runs a walk-forward simulation with equal weights, 252 training days and 63 test days, then an eight-point efficient frontier with sample covariance and seed 17. Each timing includes all window or optimizer work.
+- The runner first compares each hybrid result with the upstream output. It then verifies every output outside the timer in ten warmup rounds and 50 measured rounds. The checks cover nested numeric fields, weights, classifications and rendered HTML. [Raw observations](applications.json) are elapsed nanoseconds by runtime, package and function. Each comparison is a single session, so small differences are inconclusive.
+
+To repeat these cases after preparing the main benchmark inputs, run `.work/release-venv/bin/python hybrid/applications.py` and then `python3 hybrid/chart.py`. The chart script updates the generated benchmark section in the repository README as well as the SVG.
 
 ## Reading the scalar observations
 

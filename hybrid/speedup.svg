@@ -1,54 +1,50 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 462" role="img" aria-labelledby="title desc">
-<title id="title">report24 speedup by dataset</title>
-<desc id="desc">Baseline elapsed time divided by hybrid time. Points right of one mean a faster hybrid package. Each suite prepares the input once.</desc>
-<rect width="900" height="462" rx="12" fill="#f6f8fb"/>
-<g font-family="system-ui,sans-serif" fill="#13283c">
-<text x="28" y="37" font-size="21" font-weight="700">report24 speedup across 24 metrics</text>
-<text x="28" y="64" font-size="14">One preparation per report · baseline time divided by hybrid time · logarithmic scale</text>
-<text x="30" y="103" font-size="15" font-weight="700" text-anchor="start">Returns</text>
-<text x="337" y="103" font-size="15" font-weight="700" text-anchor="middle">Python / report24</text>
-<text x="696" y="103" font-size="15" font-weight="700" text-anchor="middle">TypeScript / report24</text>
-<text x="30" y="149" font-size="15">1,000</text>
-<path d="M217 144h240" stroke="#d3dde6"/><path d="M337 131v26" stroke="#667a8c"/><path d="M337 144H453.1933158916488" stroke="#08776b" stroke-width="5"/><circle cx="453.1933158916488" cy="144" r="5" fill="#08776b"/>
-<text x="463.1933158916488" y="149" text-anchor="start" font-size="14" font-weight="600" fill="#08776b">56.09×</text>
-<path d="M576 144h240" stroke="#d3dde6"/><path d="M696 131v26" stroke="#667a8c"/><path d="M696 144H767.153318658011" stroke="#5044ab" stroke-width="5"/><circle cx="767.153318658011" cy="144" r="5" fill="#5044ab"/>
-<text x="777.153318658011" y="149" text-anchor="start" font-size="14" font-weight="600" fill="#5044ab">11.78×</text>
-<text x="30" y="189" font-size="15">5,000</text>
-<path d="M217 184h240" stroke="#d3dde6"/><path d="M337 171v26" stroke="#667a8c"/><path d="M337 184H426.0150678819138" stroke="#08776b" stroke-width="5"/><circle cx="426.0150678819138" cy="184" r="5" fill="#08776b"/>
-<text x="436.0150678819138" y="189" text-anchor="start" font-size="14" font-weight="600" fill="#08776b">21.87×</text>
-<path d="M576 184h240" stroke="#d3dde6"/><path d="M696 171v26" stroke="#667a8c"/><path d="M696 184H785.0651603473013" stroke="#5044ab" stroke-width="5"/><circle cx="785.0651603473013" cy="184" r="5" fill="#5044ab"/>
-<text x="795.0651603473013" y="189" text-anchor="start" font-size="14" font-weight="600" fill="#5044ab">21.91×</text>
-<text x="30" y="229" font-size="15">SPY 8,298</text>
-<path d="M217 224h240" stroke="#d3dde6"/><path d="M337 211v26" stroke="#667a8c"/><path d="M337 224H406.57479890465635" stroke="#08776b" stroke-width="5"/><circle cx="406.57479890465635" cy="224" r="5" fill="#08776b"/>
-<text x="416.57479890465635" y="229" text-anchor="start" font-size="14" font-weight="600" fill="#08776b">11.15×</text>
-<path d="M576 224h240" stroke="#d3dde6"/><path d="M696 211v26" stroke="#667a8c"/><path d="M696 224H775.1185169978576" stroke="#5044ab" stroke-width="5"/><circle cx="775.1185169978576" cy="224" r="5" fill="#5044ab"/>
-<text x="785.1185169978576" y="229" text-anchor="start" font-size="14" font-weight="600" fill="#5044ab">15.52×</text>
-<text x="30" y="269" font-size="15">10,000</text>
-<path d="M217 264h240" stroke="#d3dde6"/><path d="M337 251v26" stroke="#667a8c"/><path d="M337 264H403.28751563554306" stroke="#08776b" stroke-width="5"/><circle cx="403.28751563554306" cy="264" r="5" fill="#08776b"/>
-<text x="413.28751563554306" y="269" text-anchor="start" font-size="14" font-weight="600" fill="#08776b">9.95×</text>
-<path d="M576 264h240" stroke="#d3dde6"/><path d="M696 251v26" stroke="#667a8c"/><path d="M696 264H773.7295621225379" stroke="#5044ab" stroke-width="5"/><circle cx="773.7295621225379" cy="264" r="5" fill="#5044ab"/>
-<text x="783.7295621225379" y="269" text-anchor="start" font-size="14" font-weight="600" fill="#5044ab">14.79×</text>
-<text x="30" y="309" font-size="15">100,000</text>
-<path d="M217 304h240" stroke="#d3dde6"/><path d="M337 291v26" stroke="#667a8c"/><path d="M337 304H381.90122682741423" stroke="#08776b" stroke-width="5"/><circle cx="381.90122682741423" cy="304" r="5" fill="#08776b"/>
-<text x="391.90122682741423" y="309" text-anchor="start" font-size="14" font-weight="600" fill="#08776b">4.74×</text>
-<path d="M576 304h240" stroke="#d3dde6"/><path d="M696 291v26" stroke="#667a8c"/><path d="M696 304H754.8053228417913" stroke="#5044ab" stroke-width="5"/><circle cx="754.8053228417913" cy="304" r="5" fill="#5044ab"/>
-<text x="764.8053228417913" y="309" text-anchor="start" font-size="14" font-weight="600" fill="#5044ab">7.68×</text>
-<text x="30" y="349" font-size="15">1,000,000</text>
-<path d="M217 344h240" stroke="#d3dde6"/><path d="M337 331v26" stroke="#667a8c"/><path d="M337 344H389.19564662012414" stroke="#08776b" stroke-width="5"/><circle cx="389.19564662012414" cy="344" r="5" fill="#08776b"/>
-<text x="399.19564662012414" y="349" text-anchor="start" font-size="14" font-weight="600" fill="#08776b">6.10×</text>
-<path d="M576 344h240" stroke="#d3dde6"/><path d="M696 331v26" stroke="#667a8c"/><path d="M696 344H756.0248144974813" stroke="#5044ab" stroke-width="5"/><circle cx="756.0248144974813" cy="344" r="5" fill="#5044ab"/>
-<text x="766.0248144974813" y="349" text-anchor="start" font-size="14" font-weight="600" fill="#5044ab">8.01×</text>
-<text x="30" y="389" font-size="15">10,000,000</text>
-<path d="M217 384h240" stroke="#d3dde6"/><path d="M337 371v26" stroke="#667a8c"/><path d="M337 384H397.42867054516455" stroke="#08776b" stroke-width="5"/><circle cx="397.42867054516455" cy="384" r="5" fill="#08776b"/>
-<text x="407.42867054516455" y="389" text-anchor="start" font-size="14" font-weight="600" fill="#08776b">8.12×</text>
-<path d="M576 384h240" stroke="#d3dde6"/><path d="M696 371v26" stroke="#667a8c"/><path d="M696 384H759.1720167718537" stroke="#5044ab" stroke-width="5"/><circle cx="759.1720167718537" cy="384" r="5" fill="#5044ab"/>
-<text x="769.1720167718537" y="389" text-anchor="start" font-size="14" font-weight="600" fill="#5044ab">8.93×</text>
-<text x="217" y="421" text-anchor="middle" font-size="13">0.015625×</text>
-<text x="337" y="421" text-anchor="middle" font-size="13">1×</text>
-<text x="457" y="421" text-anchor="middle" font-size="13">64×</text>
-<text x="337" y="446" text-anchor="middle" font-size="13">← slower　　 faster →</text>
-<text x="576" y="421" text-anchor="middle" font-size="13">0.015625×</text>
-<text x="696" y="421" text-anchor="middle" font-size="13">1×</text>
-<text x="816" y="421" text-anchor="middle" font-size="13">64×</text>
-<text x="696" y="446" text-anchor="middle" font-size="13">← slower　　 faster →</text>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 490" role="img" aria-labelledby="title desc">
+<title id="title">Speedup for a complete 24-metric report</title>
+<desc id="desc">Baseline median divided by report24 median, including one preparation. Exact timings appear in the benchmark table.</desc>
+<rect width="960" height="490" rx="16" fill="#101d31"/>
+<g font-family="system-ui,sans-serif" fill="#f1f6fc">
+<text x="30" y="43" font-size="24" font-weight="700">24 metrics in one call</text>
+<text x="30" y="71" font-size="15" fill="#bdccdf">Speedup over each upstream package · warm medians · one input preparation</text>
+<text x="30" y="117" font-size="16" font-weight="600">Returns</text>
+<rect x="16" y="133" width="928" height="36" rx="6" fill="#192b44"/>
+<text x="30" y="156" font-size="16">1,000</text>
+<text x="30" y="198" font-size="16">5,000</text>
+<rect x="16" y="217" width="928" height="36" rx="6" fill="#192b44"/>
+<text x="30" y="240" font-size="16">SPY · 8,298</text>
+<text x="30" y="282" font-size="16">10,000</text>
+<rect x="16" y="301" width="928" height="36" rx="6" fill="#192b44"/>
+<text x="30" y="324" font-size="16">100,000</text>
+<text x="30" y="366" font-size="16">1,000,000</text>
+<rect x="16" y="385" width="928" height="36" rx="6" fill="#192b44"/>
+<text x="30" y="408" font-size="16">10,000,000</text>
+<text x="194" y="117" fill="#64ddc1" font-size="17" font-weight="700">Python · native Blood</text>
+<path d="M194.0 132v290" stroke="#425572"/><text x="194.0" y="446" text-anchor="middle" font-size="13" fill="#bdccdf">1×</text>
+<path d="M237.0 132v290" stroke="#425572"/><text x="237.0" y="446" text-anchor="middle" font-size="13" fill="#bdccdf">2×</text>
+<path d="M280.0 132v290" stroke="#425572"/><text x="280.0" y="446" text-anchor="middle" font-size="13" fill="#bdccdf">4×</text>
+<path d="M323.0 132v290" stroke="#425572"/><text x="323.0" y="446" text-anchor="middle" font-size="13" fill="#bdccdf">8×</text>
+<path d="M366.0 132v290" stroke="#425572"/><text x="366.0" y="446" text-anchor="middle" font-size="13" fill="#bdccdf">16×</text>
+<path d="M409.0 132v290" stroke="#425572"/><text x="409.0" y="446" text-anchor="middle" font-size="13" fill="#bdccdf">32×</text>
+<path d="M452.0 132v290" stroke="#425572"/><text x="452.0" y="446" text-anchor="middle" font-size="13" fill="#bdccdf">64×</text>
+<path d="M194.0 151H445.53981634832905" stroke="#64ddc1" stroke-width="8" stroke-linecap="round"/><text x="538" y="156" text-anchor="end" font-size="16" font-weight="600" fill="#64ddc1">57.67×</text>
+<path d="M194.0 193H386.8850308216829" stroke="#64ddc1" stroke-width="8" stroke-linecap="round"/><text x="538" y="198" text-anchor="end" font-size="16" font-weight="600" fill="#64ddc1">22.40×</text>
+<path d="M194.0 235H344.516134910412" stroke="#64ddc1" stroke-width="8" stroke-linecap="round"/><text x="538" y="240" text-anchor="end" font-size="16" font-weight="600" fill="#64ddc1">11.32×</text>
+<path d="M194.0 277H338.0295394483252" stroke="#64ddc1" stroke-width="8" stroke-linecap="round"/><text x="538" y="282" text-anchor="end" font-size="16" font-weight="600" fill="#64ddc1">10.19×</text>
+<path d="M194.0 319H291.51891508932806" stroke="#64ddc1" stroke-width="8" stroke-linecap="round"/><text x="538" y="324" text-anchor="end" font-size="16" font-weight="600" fill="#64ddc1">4.82×</text>
+<path d="M194.0 361H286.69604704695024" stroke="#64ddc1" stroke-width="8" stroke-linecap="round"/><text x="538" y="366" text-anchor="end" font-size="16" font-weight="600" fill="#64ddc1">4.46×</text>
+<path d="M194.0 403H332.2987504991287" stroke="#64ddc1" stroke-width="8" stroke-linecap="round"/><text x="538" y="408" text-anchor="end" font-size="16" font-weight="600" fill="#64ddc1">9.29×</text>
+<text x="586" y="117" fill="#b4a2ff" font-size="17" font-weight="700">TypeScript · WASM</text>
+<path d="M586.0 132v290" stroke="#425572"/><text x="586.0" y="446" text-anchor="middle" font-size="13" fill="#bdccdf">1×</text>
+<path d="M629.0 132v290" stroke="#425572"/><text x="629.0" y="446" text-anchor="middle" font-size="13" fill="#bdccdf">2×</text>
+<path d="M672.0 132v290" stroke="#425572"/><text x="672.0" y="446" text-anchor="middle" font-size="13" fill="#bdccdf">4×</text>
+<path d="M715.0 132v290" stroke="#425572"/><text x="715.0" y="446" text-anchor="middle" font-size="13" fill="#bdccdf">8×</text>
+<path d="M758.0 132v290" stroke="#425572"/><text x="758.0" y="446" text-anchor="middle" font-size="13" fill="#bdccdf">16×</text>
+<path d="M801.0 132v290" stroke="#425572"/><text x="801.0" y="446" text-anchor="middle" font-size="13" fill="#bdccdf">32×</text>
+<path d="M844.0 132v290" stroke="#425572"/><text x="844.0" y="446" text-anchor="middle" font-size="13" fill="#bdccdf">64×</text>
+<path d="M586.0 151H718.9302094517934" stroke="#b4a2ff" stroke-width="8" stroke-linecap="round"/><text x="930" y="156" text-anchor="end" font-size="16" font-weight="600" fill="#b4a2ff">8.52×</text>
+<path d="M586.0 193H780.8591673679831" stroke="#b4a2ff" stroke-width="8" stroke-linecap="round"/><text x="930" y="198" text-anchor="end" font-size="16" font-weight="600" fill="#b4a2ff">23.13×</text>
+<path d="M586.0 235H759.7948340252068" stroke="#b4a2ff" stroke-width="8" stroke-linecap="round"/><text x="930" y="240" text-anchor="end" font-size="16" font-weight="600" fill="#b4a2ff">16.47×</text>
+<path d="M586.0 277H756.5080280303262" stroke="#b4a2ff" stroke-width="8" stroke-linecap="round"/><text x="930" y="282" text-anchor="end" font-size="16" font-weight="600" fill="#b4a2ff">15.62×</text>
+<path d="M586.0 319H711.8735039550585" stroke="#b4a2ff" stroke-width="8" stroke-linecap="round"/><text x="930" y="324" text-anchor="end" font-size="16" font-weight="600" fill="#b4a2ff">7.61×</text>
+<path d="M586.0 361H712.9295234375718" stroke="#b4a2ff" stroke-width="8" stroke-linecap="round"/><text x="930" y="366" text-anchor="end" font-size="16" font-weight="600" fill="#b4a2ff">7.74×</text>
+<path d="M586.0 403H721.8948109920792" stroke="#b4a2ff" stroke-width="8" stroke-linecap="round"/><text x="930" y="408" text-anchor="end" font-size="16" font-weight="600" fill="#b4a2ff">8.94×</text>
+<text x="30" y="474" font-size="13" fill="#bdccdf">1× = equal time · each step doubles the ratio · larger is faster</text></g></svg>

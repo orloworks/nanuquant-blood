@@ -15,5 +15,6 @@ py=.work/release-venv/bin/python
 "$py" scale24/blocked.py
 "$py" hybrid/batch.py --time
 "$py" hybrid/control.py
+"$py" hybrid/applications.py
 "$py" scale24/report.py --hybrid
 "$py" hybrid/chart.py

@@ -2,7 +2,7 @@
 
 Use the [installed package measurements](../hybrid/RESULTS.md) for migration decisions. The [standalone study](../scale24/RESULTS.md) measures specialized functions with reusable buffers. The [original risk study](../REPORT.md) measured five metrics on batches of independent series. Those workloads have different inputs, call counts and outputs.
 
-## What changed in blood.3
+## Shared calculations in blood.4
 
 The first hybrid release with all 24 scalar functions performed a read-only buffer copy on each native call. The current [binding](../bindings/nanuquant_blood.py) can borrow an aligned, contiguous Float64 input. The NumPy view keeps the input alive until the native call returns. A compatible Arrow-backed Series can expose its original storage. A strided or multi-chunk input may still need a conversion.
 
@@ -12,19 +12,23 @@ The Python wrapper retains that scratch allocation per thread. JavaScript copies
 
 ## The effect of fusion
 
-On the ten-million-return input, using report24 instead of 24 scalar calls within blood.3 reduced Python latency from 1,206 to 213 ms (5.66×) and Node latency from 3,124 to 494 ms (6.32×). Against the original upstream libraries the ratios were 8.12× and 8.93×. These measure the combined advantage of shared computation, fewer conversions and a different kernel implementation.
+The [batch table](../hybrid/RESULTS.md#one-report24-call-versus-24-public-calls) compares the original API, the same scalar calls through blood.4 and one report24 call. Use the first and third columns for a migration from upstream. Use [scalar_speedup](../hybrid/batch.csv) to measure the benefit of batching within the hybrid package. The batch calculation changes validation, data movement and the number of passes over each series.
 
-In Node, the median report on an already prepared number array was 256 ms. Including conversion from Float64Array brought the median to 494 ms. Passing Float64Array directly took 245 ms in a separate worker. Applications that already hold typed data can avoid the extra conversion.
+For Node, compare the ready and buffer timings before changing input formats. A plain number array must be converted from the benchmark's typed input and then copied into WASM. Passing a Float64Array directly skips the intermediate array. It still transfers data to WASM.
 
-The fused report won at all seven measured sizes in both packages. The ten-million-point report spanned 213–214 ms for native and 490–499 ms for WASM across three samples. Run a representative consumer trial on each platform before deployment.
+At ten million returns the fused native report took 213 ms, essentially unchanged from the prior 213 ms. WASM took 498 ms including preparation and 244 ms directly from a Float64Array. The native ratio rose from 8.12× to 9.29× because the Python baseline took longer in this run. This does not establish a kernel improvement between releases.
 
 ## What existing callers get
 
-At ten million returns, 24 individual hybrid Python calls took 1,206 ms against 1,730 ms upstream, including one input preparation. The largest savings came from skewness and kurtosis. Individual Sharpe calls still took 50.8 ms against 17.6 ms upstream. Select the ordinary scalar API for one statistic and compare that metric directly before switching.
+With one preparation and ten million returns, 24 independent calls took 1,196 ms in hybrid Python against 1,978 ms upstream. Skewness fell from 575 to 91 ms and kurtosis from 548 to 71 ms. Individual Sharpe went the other way, from 16.2 to 49.0 ms. The hybrid took 10.4 ms at 100,000 returns against 9.2 ms upstream for the suite with repeated preparation. Which metrics you compute and how you prepare the input both matter.
 
-The [previous hybrid benchmark](../hybrid/previous.md) measured 2,106 ms for the same Python scalar workload and 1,935 ms upstream. The unchanged upstream time moved as well. These are separate sessions. Use the current run's upstream measurements when quoting gains.
+In Node, the same set of 24 calls took 3,085 ms against 4,455 ms upstream at ten million returns. Kelly criterion fell from 463 to 121 ms, while Sharpe went from 165 to 205 ms. Scalar calls still run eligibility checks and copy each series into WASM.
 
-At the same size, 24 individual hybrid TypeScript calls took 3,124 ms against 4,414 ms upstream. Each ordinary call still checks eligibility and copies input into WASM. The new batch path avoids repeating those steps when the caller requests all 24 metrics together.
+The [existing API workloads](../hybrid/README.md#existing-api-workloads) measure complete reports, a walk-forward simulation and a frontier calculation with unchanged call sites. The summary improved 4.69×, while full and HTML reports improved 1.20×. Walk-forward evaluation improved 1.10×. The frontier took 59.4 ms versus 56.8 ms upstream, a small regression in this run. The optimizer and other work outside the kernel remain in the timing. This single session cannot isolate the cause of the gap.
+
+## Comparing releases
+
+At ten million returns the [blood.3 study](https://github.com/orloworks/nanuquant-blood/blob/7245bb3/hybrid/RESULTS.md) measured 1,730 ms for the original Python implementation. The same pinned source took 1,978 ms in this session. Compare against the current session's baseline. A change in a speedup ratio across runs can reflect movement in either implementation.
 
 ## Reading the comparisons
 

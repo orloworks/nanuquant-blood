@@ -269,6 +269,7 @@ for t, title in zip(targets, titles):
     )
 if hybrid:
     report[4:4] = fused
+    report[2] += " · [Existing API timings](../README.md#existing-apis-with-no-caller-changes) · [Application samples](applications.json)"
     controls = lines("control.jsonl")
     assert len(controls) == 12
     report.extend(

@@ -1,6 +1,61 @@
 # NanuQuant Blood
 
-NanuQuant Blood tests whether financial statistics written in [Blood](https://github.com/anomalyco/blood) can speed up existing Python and TypeScript applications. The hybrid packages keep the original NanuQuant imports, validation and return types. Eligible calculations run in a native library on Linux or in WebAssembly from JavaScript. Unsupported cases use the upstream implementation.
+[NanuQuant for Python](https://github.com/orloworks/nanuquant) · [NanuQuant TS](https://github.com/orloworks/nanuquant-ts) · [Quickstart](docs/quickstart.md) · [Benchmark data](hybrid/RESULTS.md)
+
+Compute 24 return, risk and performance statistics in one call. NanuQuant Blood keeps the Python and TypeScript APIs, shares calculations in [Blood](https://github.com/anomalyco/blood) and falls back to the original implementations for unsupported cases.
+
+> **Experimental** · The pinned Blood compiler is pre-alpha. Review [production risks and rollback](#production-status-and-blood-before-10) before deployment.
+
+## blood.4 benchmarks
+
+<!-- benchmark:start -->
+At **10,000,000 returns**, one `report24` call was **9.29×** as fast as 24 calls in NanuQuant Python and **8.94×** as fast as 24 calls in NanuQuant TS. Both sides prepare the input once.
+
+![Native and WASM report24 speedup across seven datasets](hybrid/speedup.svg)
+
+### Median time per report (ms)
+
+| Returns | Python | Native report24 | Speedup | TypeScript | WASM report24 | Speedup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 1.372 | 0.024 | **57.67×** | 0.566 | 0.066 | **8.52×** |
+| 5,000 | 1.660 | 0.074 | **22.40×** | 4.076 | 0.176 | **23.13×** |
+| SPY · 8,298 | 1.904 | 0.168 | **11.32×** | 5.644 | 0.343 | **16.47×** |
+| 10,000 | 1.987 | 0.195 | **10.19×** | 6.241 | 0.400 | **15.62×** |
+| 100,000 | 9.123 | 1.894 | **4.82×** | 32.5 | 4.278 | **7.61×** |
+| 1,000,000 | 85.9 | 19.3 | **4.46×** | 351.7 | 45.5 | **7.74×** |
+| 10,000,000 | 1,977.9 | 212.8 | **9.29×** | 4,454.9 | 498.3 | **8.94×** |
+
+**What changes without a new call?** At 10,000,000 returns, 24 separate calls in the hybrid packages took 1,195.8 ms in Python and 3,084.7 ms in Node. The larger gains above require sharing work across metrics.
+
+Warm medians on one logical CPU (13th Gen Intel(R) Core(TM) i9-13900HK, Linux x86-64, Python 3.12.16, Node v26.14.0). The largest case has 3 measured samples. SPY is historical. The other series are synthetic.
+
+### Existing APIs with no caller changes
+
+Each row times the same function with the original package and with blood.4. Python uses 2,520 returns. Node uses four assets with 2,520 returns each. Times are medians over 50 calls on prepared inputs.
+
+| Existing call | Upstream (ms) | blood.4 (ms) | Speedup |
+| --- | ---: | ---: | ---: |
+| Python · `metrics_summary` | 0.433 | 0.092 | 4.69× |
+| Python · `full_metrics` | 4.719 | 3.926 | 1.20× |
+| Python · `generate_html_report` | 4.901 | 4.092 | 1.20× |
+| Node · `runWalkForward` | 2.094 | 1.897 | 1.10× |
+| Node · `generateEfficientFrontier` | 56.8 | 59.4 | 0.96× |
+
+Ratios below 1 mean the hybrid took longer. [Workload details](hybrid/README.md#existing-api-workloads) · [Raw observations](hybrid/applications.json)
+<!-- benchmark:end -->
+
+[All measurements](hybrid/RESULTS.md) · [Raw batch samples](hybrid/batch.jsonl) · [Per-metric CSV](hybrid/comparisons.csv) · [Methodology](hybrid/README.md) · [Performance analysis](docs/performance.md)
+
+### Which version should I use?
+
+| Package | GitHub source | Execution |
+| --- | --- | --- |
+| NanuQuant 0.17.0 | [Python reference](https://github.com/orloworks/nanuquant/tree/v0.17.0) | Polars, NumPy and SciPy |
+| nanuquant-ts 3.2.0 | [TypeScript reference](https://github.com/orloworks/nanuquant-ts/tree/v3.2.0) | JavaScript with no runtime dependencies |
+| nanuquant 0.17.0+blood.4 | [Python integration](compat/report24.py) | Linux x86-64 shared library |
+| nanuquant-ts 3.2.0-blood.4 | [TypeScript integration](compat/report24.ts) | Embedded WebAssembly |
+
+Use [`report24`](docs/report24.md) for the full set of daily metrics. Existing scalar functions keep their signatures. Eligible Python summaries, full reports and HTML reports use the fused path automatically in blood.4. TypeScript walk-forward and efficient-frontier calculations use it for portfolio statistics. For a single metric, check the [individual results](hybrid/comparisons.csv). On ten million prepared returns, Sharpe took 49.0 ms versus 16.2 ms upstream in Python and 205.3 ms versus 165.5 ms in Node.
 
 ## Production status and Blood before 1.0
 
@@ -9,27 +64,6 @@ NanuQuant Blood tests whether financial statistics written in [Blood](https://gi
 - **Pin the toolchain and artifacts.** [Setup](setup.sh) verifies the compiler archive by SHA-256. Keep the native library and WASM module with their matching bindings. A compiler upgrade can require source changes. Rebuild both targets and rerun upstream tests, numerical parity, memory checks and benchmarks before promoting an upgrade.
 - **Validate on the destination.** We tested Linux x86-64 and Node. Browser performance, other operating systems and sustained concurrent production workloads remain unverified. The [standalone rewrite](pure/README.md) still fails compatibility tests. Only the hybrid packages are candidates for integration.
 - **Keep the original packages available.** Fallbacks cover recognized unsupported inputs and runtime availability. They cannot catch a silent numerical error or recover from a native process crash. Compare representative outputs against the pinned upstream versions in a separate process before switching traffic. On divergence, stop the rollout and restore the previous packages. [Rollout and rollback](docs/production.md).
-
-[Build and try the packages](docs/quickstart.md) · [Benchmark report](hybrid/RESULTS.md) · [Methods and raw data](hybrid/README.md) · [Dispatch rules](compat/README.md) · [Performance analysis](docs/performance.md)
-
-## What changed for callers?
-
-The hybrid packages add [report24](docs/report24.md), which computes a full daily report in one Blood call. Existing scalar functions keep their signatures. In blood.4, eligible Python summaries, full reports and HTML reports use the fused path automatically. TypeScript walk-forward and efficient-frontier calculations reuse it for portfolio statistics. The benchmark below covers explicit report24 calls. It does not measure whole portfolio simulations.
-
-In the blood.3 benchmark at ten million returns, one report took **213 ms in Python** and **494 ms in Node**, including input preparation. Each speedup compares the report with 24 calls in the original upstream package.
-
-| Package | Upstream | Hybrid scalar calls | Hybrid report24 | Speedup | Peak RSS, upstream → report24 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Python with native Blood | 1,730 ms | 1,206 ms | 213 ms | 8.12× | 785 → 274 MiB |
-| TypeScript with Blood WASM | 4,414 ms | 3,124 ms | 494 ms | 8.93× | 1,533 → 621 MiB |
-
-The largest speedups require switching to `report24`. The hybrid packages also improved the complete set of independent calls at this size, by 1.43× in Python and 1.41× in Node. With a Float64Array supplied directly, the Node report took 245 ms. That timing skips JS array preparation and is a separate comparison.
-
-![report24 speedup across seven return series](hybrid/speedup.svg)
-
-For individual metrics, use the [per-metric results](hybrid/comparisons.csv). At ten million returns, Python Sharpe still took 50.8 ms through the hybrid scalar API against 17.6 ms upstream. In Node, Kelly criterion took 128 ms through the hybrid API against 459 ms upstream. Batch speedups apply to the complete report.
-
-These are warm medians from one Linux host with one logical CPU per worker. The largest case has three timed samples. The benchmark includes six synthetic sizes from 1,000 to ten million returns and an 8,298-return SPY series. The [full results](hybrid/RESULTS.md) include independent-call timings, per-metric comparisons and memory measurements. Browser performance remains unverified.
 
 ## Try it
 
@@ -62,7 +96,7 @@ With the [Linux build prerequisites and upstream access](docs/quickstart.md), ru
 ./hybrid/reproduce.sh
 ```
 
-The script fetches pinned sources and Blood 0.0.26, builds both packages, verifies compatibility and numerical agreement, then runs the benchmark and regenerates the report. It overwrites the local measurements in [hybrid/](hybrid/). For an offline review, regenerate the report and charts from published samples with no external dependencies.
+The script fetches pinned sources and Blood 0.0.26, builds both packages, verifies compatibility and numerical agreement, then runs the benchmark and regenerates the report. It updates the generated benchmark section above and overwrites the local measurements in [hybrid/](hybrid/). For an offline review, regenerate the report and charts from published samples with no external dependencies.
 
 ```sh
 python3 scale24/report.py --hybrid
