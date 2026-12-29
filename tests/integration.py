@@ -103,7 +103,7 @@ assert lib.full_metrics(x).risk_metrics["volatility"] == lib.volatility(x)
 assert len(lib.monte_carlo(x, n_sims=7, return_paths=True).paths) == 7
 assert len(lib.romano_wolf([x, y], n_resamples=20).p_values) == 2
 assert len(lib.monte_carlo_calibration(x, train=100, test=50, n_sims=30).windows) == 3
-assert lib.walk_forward_windows(20, train=10, test=10) == [[0, 10, 10, 20]]
+assert lib.walk_forward_windows(20, train=10, test=10) == [(0, 10, 10, 20)]
 expr = lib.MetricsNamespace(pl.col("x")).sharpe()
 compare(pl.DataFrame({"x": x}).select(expr).item(), lib.sharpe(x))
 print("native batch and structured APIs passed")

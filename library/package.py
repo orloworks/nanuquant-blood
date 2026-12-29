@@ -102,7 +102,21 @@ export interface WalkForward {windows: Array<{trainStart:number;trainEnd:number;
 export interface CalendarEvent {date: Date; label: string; symbol?: string | null; sourceUrl?: string; afterClose?: boolean}
 export interface EventCalendar {events: readonly CalendarEvent[]}
 export interface CalendarRange {start?: Date; end?: Date; snapshot?: EventCalendar}
+export interface ResampleOptions {method?:"stationary"|"circular"|"iid";seed?:number|bigint;blockLength?:number}
+export interface WindowOptions {train:number;test:number;step?:number;embargo?:number;mode?:"rolling"|"expanding"}
 export interface NanuQuant {
+  walkForwardWindows(n:number,options:WindowOptions):[number,number,number,number][]
+  purgedKfold(n:number,k:number,options?:{embargo?:number}):[number[],number[]][]
+  walkForwardDecay(x:number[],y:number[]):{meanDecay:number;medianDecay:number;pctNegative:number;slope:number;rSquared:number}
+  oosAggregate(x:number[],returns?:number[],maxDd?:number[]):{sharpeP10:number;sharpeP50:number;sharpeP90:number;sharpeIqr:number;sharpeStripped:number;consistency:number;returnP10:number;returnP50:number;maxDdP90:number}
+  monteCarlo(x:number[],options?:ResampleOptions & {nSims?:number;horizon?:number;periodsPerYear?:number;percentiles?:number[];returnPaths?:boolean}):{finalReturns:number[];maxDrawdowns:number[];maxDrawdownDurations:number[];returnToVol:number[];bands:Record<string,number[]>;paths:number[][]|null;blockLength:number}
+  RESAMPLING_INTERNALS:{chunkElements:number}
+  resampleIndices(streams:number,length:number,pool:number,method:string,block:number,seed:bigint,first?:number):Int32Array
+  splitmix64(base:bigint,index:number|bigint):bigint
+  toSeed(value:unknown):bigint
+  Xoshiro128: new (seed:bigint)=>{readonly state:number[];next():number;nextInt(bound:number):number;nextDouble():number;shuffle<T>(items:T[]):void}
+  ema(x:number[], period:number, options?:{seed?:"first"|"sma";adjust?:boolean}):number[]
+  rsi(x:number[], period:number, options?:{seed?:"zero"|"first_change"|"sma";method?:"wilder"}):number[]
   batchMetrics(x: ArrayLike<number | null>,width?:number):Float64Array
   MetricsConfig:typeof MetricsConfig
   EmptySeriesError:typeof EmptySeriesError
@@ -133,6 +147,9 @@ export interface NanuQuant {
 for k, v in json.loads((dist / "constants.json").read_text()).items():
     types += f"  readonly {k}: {json.dumps(v)}\n"
 for k, (op, *_) in ops.items():
+    if op in (95, 151, 152, 153, 154, 155, 156):
+        optional = "?" if op == 153 else ""
+        types += f"  {name(k)}(x:number[],period{optional}:number,options?:{{percent?:boolean;annualize?:boolean;periodsPerYear?:number}}):number[]\n"
     types += f"  {name(k)}(x: Input, y?: Secondary, options?: Options): {output(op)}\n"
 types += "}\nexport function createNanuQuant(bytes: BufferSource | WebAssembly.Module): NanuQuant\n"
 (dist / "index.d.mts").write_text(types)
@@ -164,7 +181,19 @@ with tempfile.TemporaryDirectory() as tmp:
     pkg = root / "nanuquant_blood"
     pkg.mkdir()
     shutil.copy(dist / "nanuquant_blood.py", pkg / "__init__.py")
-    for name in ["event_calendars.py", "event_calendars.json"]:
+    with (pkg / "__init__.py").open("a") as init:
+        init.write(
+            "\nfrom ._modules import register as _register\n_register(__name__)\n"
+        )
+    for name in [
+        "_trades.py",
+        "_simulation.py",
+        "_institutional.py",
+        "_modules.py",
+        "_rng.py",
+        "event_calendars.py",
+        "event_calendars.json",
+    ]:
         shutil.copy(dist / name, pkg)
     for f in [
         "libnanuquant.so",
@@ -188,7 +217,7 @@ class NativeWheel(bdist_wheel):
     def get_tag(self):
         return 'py3', 'none', super().get_tag()[2]
 setup(name='nanuquant-blood', version='0.1.0', python_requires='>=3.9',
-    packages=['nanuquant_blood'], package_data={'nanuquant_blood':['*.so','*.h','*.json','NOTICE','LICENSE*']},
+    install_requires=['polars>=1.21.0','numpy>=1.24'], packages=['nanuquant_blood'], package_data={'nanuquant_blood':['*.so','*.h','*.json','NOTICE','LICENSE*']},
     cmdclass={'bdist_wheel': NativeWheel})
 """)
     subprocess.run(

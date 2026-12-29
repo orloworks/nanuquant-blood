@@ -84,21 +84,30 @@ priv fn simulate_cash(x: [f64], y: [f64], t: u64, op: u32, cap: f64, profile: f6
     1
 }
 
-priv fn diagnostics(x: [f64], y: [f64], mut z: [f64]) -> i32 {
+priv fn diagnostics(x: [f64], y: [f64], detailed: bool, mut z: [f64]) -> i32 {
     let n = x.len()
     if y.len() != 0 && n != y.len() || z.len() < n+3 { return -2 }
     z[0] = 0.0
     z[1] = 0.0
     z[2] = if n == 0 { 0.0 } else { (n-1).to_f64() }
-    if n < 2 || !(x[0] > 0.0 && x[0] < std.f64.INFINITY) { return 4 }
+    if detailed {
+        if z.len() < 4+n*3 { return -2 }
+        z[3] = if n < 2 { 1.0 } else { 2.0 }
+    }
+    if n < 2 || !(x[0] > 0.0 && x[0] < std.f64.INFINITY) { return if detailed { 5 } else { 4 } }
     let growth: f64 = 1.0
     let prev = x[0]
-    let used: u64 = 3
+    let used: u64 = if detailed { 4 } else { 3 }
     for i in 1..n {
         let v = x[i]
         let end = v-(if y.len() == 0 { 0.0 } else { y[i] })
         if !(std.f64.abs(v) < std.f64.INFINITY) || !(prev > 0.0) || !(end > 0.0 && end < std.f64.INFINITY) {
             z[used] = i.to_f64()
+            if detailed {
+                z[used+1] = prev
+                z[used+2] = if !(std.f64.abs(v) < std.f64.INFINITY) { 0.0 } else if !(prev > 0.0) { 1.0 } else if !(std.f64.abs(end) < std.f64.INFINITY) { 2.0 } else { 3.0 }
+                used += 2
+            }
             used += 1
             if v > 0.0 && v < std.f64.INFINITY && std.f64.abs(end) < std.f64.INFINITY && (prev > 0.0 || end > 0.0) { prev = v }
             continue
@@ -106,6 +115,9 @@ priv fn diagnostics(x: [f64], y: [f64], mut z: [f64]) -> i32 {
         growth *= end/prev
         z[1] += 1.0
         prev = v
+    }
+    if detailed {
+        z[3] = if !(std.f64.abs(growth) < std.f64.INFINITY) { 3.0 } else if used == 4 { 0.0 } else if z[1] == 0.0 { 4.0 } else { 5.0 }
     }
     z[0] = if std.f64.abs(growth) < std.f64.INFINITY { growth-1.0 } else { 0.0 }
     (used+1).to_i32()

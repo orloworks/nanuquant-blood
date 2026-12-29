@@ -1,5 +1,9 @@
 # NanuQuant Blood
 
+## Standalone rewrite status
+
+The [standalone compatibility audit](pure/README.md) still reports failures in both bindings. Keep the current production packages. The numerical checks and timings below cover narrower workloads.
+
 ## Compatibility releases
 
 See the [build and install instructions, test results and adoption decisions](compat/RESULTS.md), [dispatch rules](compat/README.md) and [100,000-point plateau sweep](compat/chart.html). The replacement packages retain upstream code for unsupported paths.

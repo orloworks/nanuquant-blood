@@ -1,0 +1,196 @@
+namespace risk
+
+// Population covariance with a scaled identity target. Store sample and
+// regularized matrices separately so callers can inspect the fitted intensity.
+priv fn institutional(x: [f64], y: [f64], op: u32, q: f64, p: f64, r: f64, mut z: [f64]) -> i32 {
+    if op == 270 {
+        if x.len() != y.len() { return -2 }
+        let tail: f64 = 0.0
+        let both: f64 = 0.0
+        for i in 0..x.len() {
+            if x[i] <= q {
+                tail += 1.0
+                if y[i] <= r { both += 1.0 }
+            }
+        }
+        z[0] = if tail > 0.0 { both/tail } else { 0.0 }
+        return 1
+    }
+    if !(q >= 1.0 && q <= 46340.0) { return -2 }
+    let n = q.to_u64()
+    let a = n*n
+    if x.len()%n != 0 || z.len() < a { return -2 }
+    if op == 267 {
+        let rows = x.len()/n
+        if rows < 2 || z.len() < 2*a+n { return -2 }
+        let m = rows.to_f64()
+        for j in 0..n {
+            let sum = 0.0
+            for i in 0..rows { sum += x[i*n+j] }
+            z[2*a+j] = sum/m
+        }
+        for j in 0..a { z[j] = 0.0 }
+        let fourth = 0.0
+        for i in 0..rows {
+            let norm = 0.0
+            for j in 0..n {
+                let u = x[i*n+j]-z[2*a+j]
+                norm += u*u
+                for k in 0..n { z[j*n+k] += u*(x[i*n+k]-z[2*a+k]) }
+            }
+            fourth += norm*norm
+        }
+        let mu = 0.0
+        let squares = 0.0
+        for j in 0..a {
+            z[j] /= m
+            squares += z[j]*z[j]
+            if j%n == j/n { mu += z[j]/q }
+        }
+        let delta = squares-q*mu*mu
+        let weight = if delta > 0.0 { (fourth/m-squares)/(m*delta) } else { 0.0 }
+        if weight < 0.0 { weight = 0.0 }
+        if weight > 1.0 { weight = 1.0 }
+        for j in 0..a {
+            z[a+j] = (1.0-weight)*z[j]
+            if j%n == j/n { z[a+j] += weight*mu }
+        }
+        z[2*a] = weight
+        return 1
+    }
+    if x.len() != a { return -2 }
+    if op == 269 {
+        if y.len() != n { return -2 }
+        let variance = 0.0
+        for i in 0..a { variance += x[i]*y[i/n]*y[i%n] }
+        z[0] = if variance > 0.0 { std.f64.sqrt(variance*p) } else { 0.0 }
+        return 1
+    }
+    for i in 0..a {
+        let u = i/n
+        let v = i%n
+        let scale = std.f64.sqrt(x[u*n+u])*std.f64.sqrt(x[v*n+v])
+        z[i] = if u == v { 1.0 } else if scale == 0.0 { x[i] } else { x[i]/scale }
+    }
+    if op == 268 { return 1 }
+    if n < 2 || !(r >= 1.0 && r <= q) { return -2 }
+    // Cyclic Jacobi rotations on the symmetric correlation matrix.
+    for sweep in 0..64 {
+        let done = true
+        for i in 0..n {
+            for j in 0..i {
+                let b = z[i*n+j]
+                if b*b < 1e-28 { continue }
+                done = false
+                let d = (z[j*n+j]-z[i*n+i])/(2.0*b)
+                let h = std.f64.sqrt(1.0+d*d)
+                let t = if d < 0.0 { 1.0/(d-h) } else { 1.0/(d+h) }
+                let c = 1.0/std.f64.sqrt(1.0+t*t)
+                for k in 0..n {
+                    if k == i || k == j { continue }
+                    let u = z[i*n+k]
+                    let v = z[j*n+k]
+                    z[i*n+k] = c*(u-t*v)
+                    z[k*n+i] = z[i*n+k]
+                    z[j*n+k] = c*(v+t*u)
+                    z[k*n+j] = z[j*n+k]
+                }
+                z[i*n+i] -= t*b
+                z[j*n+j] += t*b
+                z[i*n+j] = 0.0
+                z[j*n+i] = 0.0
+            }
+        }
+        if done { break }
+        if sweep == 63 { return -2 }
+    }
+    for i in 0..n {
+        let v = z[i*n+i]
+        let j = i
+        while j > 0 && z[j-1] < v {
+            z[j] = z[j-1]
+            j -= 1
+        }
+        z[j] = if v > 0.0 { v } else { 0.0 }
+    }
+    let total = 0.0
+    let top = 0.0
+    for i in 0..n {
+        total += z[i]
+        if i < r.to_u64() { top += z[i] }
+    }
+    z[n] = top/total
+    1
+}
+
+// GARCH(1,1) variance targeting, or Engle LM via orthogonal projections
+// of centered squared residuals on their centered lags.
+priv fn volatility_model(x: [f64], op: u32, q: f64, mut z: [f64]) -> i32 {
+    let n = x.len()
+    if n < 2 || !(q >= 1.0 && q <= 1000000.0) { return -2 }
+    let k = q.to_u64()
+    let mean = 0.0
+    let sum = 0.0
+    for i in 0..n {
+        let diff = x[i]-mean
+        mean += diff/(i+1).to_f64()
+        sum += diff*(x[i]-mean)
+    }
+    if op == 272 {
+        if n < 20 || z.len() < n+3 { return -2 }
+        let variance = sum/(n-1).to_f64()
+        z[n] = variance*0.05
+        z[n+1] = variance
+        for i in 0..n {
+            z[i] = std.f64.sqrt(variance)
+            variance = z[n]+0.1*x[i]*x[i]+0.85*variance
+        }
+        for j in 1..k { variance = z[n]+0.95*variance }
+        z[n+2] = std.f64.sqrt(variance)
+        return 1
+    }
+    if n < k+2 || z.len() < n+(n-k)*(k+1) { return -2 }
+    let m = n-k
+    for i in 0..n { z[i] = (x[i]-mean)*(x[i]-mean) }
+    let total = 0.0
+    let explained = 0.0
+    for lag in 0..k+1 {
+        let start = n+lag*m
+        let avg = 0.0
+        for i in 0..m { avg += z[k+i-lag] }
+        avg /= m.to_f64()
+        for i in 0..m { z[start+i] = z[k+i-lag]-avg }
+        for j in 1..lag {
+            let dot = 0.0
+            for i in 0..m { dot += z[start+i]*z[n+j*m+i] }
+            for i in 0..m { z[start+i] -= dot*z[n+j*m+i] }
+        }
+        let norm = 0.0
+        for i in 0..m { norm += z[start+i]*z[start+i] }
+        if lag == 0 { total = norm
+            continue }
+        if norm == 0.0 { continue }
+        let scale = std.f64.sqrt(norm)
+        let coeff = 0.0
+        for i in 0..m {
+            z[start+i] /= scale
+            coeff += z[start+i]*z[n+i]
+        }
+        explained += coeff*coeff
+    }
+    let lm = if total > 0.0 { m.to_f64()*explained/total } else { 0.0 }
+    if lm > m.to_f64() { lm = m.to_f64() }
+    // Chi-square survival recurrence for integer degrees of freedom.
+    let prob = if k%2 == 0 { std.f64.exp(-lm/2.0) } else { 2.0*normal_cdf(-std.f64.sqrt(lm)) }
+    let term = if k%2 == 0 { prob } else { std.f64.sqrt(2.0*lm/3.141592653589793)*std.f64.exp(-lm/2.0) }
+    let df: u64 = if k%2 == 0 { 2 } else { 1 }
+    while df < k {
+        if k%2 == 0 { term *= lm/df.to_f64() }
+        prob += term
+        df += 2
+        if k%2 != 0 { term *= lm/df.to_f64() }
+    }
+    z[0] = lm
+    z[1] = if prob > 1.0 { 1.0 } else { prob }
+    1
+}

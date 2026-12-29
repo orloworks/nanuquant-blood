@@ -1,0 +1,23 @@
+{
+  "tests.test_doctests": 1,
+  "tests.test_gs_quant_timeseries": 14,
+  "tests.test_missing_data": 15,
+  "tests.test_new_metrics.TestCompare": 4,
+  "tests.test_new_metrics.TestDifferentialVsQuantStats": 2,
+  "tests.test_new_metrics.TestDistribution": 1,
+  "tests.test_new_metrics.TestMonthlyReturns": 1,
+  "tests.test_new_metrics.TestOutliers": 6,
+  "tests.test_new_metrics.TestRollingGreeks": 4,
+  "tests.test_parity_q1": 25,
+  "tests.test_parity_wave_b": 30,
+  "tests.test_quantstats_parity": 1,
+  "tests.test_reference_parity": 6,
+  "tests.test_reports.TestHTMLReport": 4,
+  "tests.test_risk_free_series.TestWrappers": 5,
+  "tests.test_stats_compat": 32,
+  "tests.test_vs_quantstats.TestPerformanceVsQuantStats": 3,
+  "tests.test_wave_d.TestChurn": 9,
+  "tests.test_wave_d.TestCovariance": 13,
+  "tests.test_wave_d.TestDrawdownCorrelation": 1,
+  "tests.test_wave_d.TestLeveredReturns": 8
+}

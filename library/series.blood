@@ -8,9 +8,7 @@ priv fn transform(x: [f64], y: [f64], op: u32, p: f64, q: f64, rf: f64, mut out:
     let sum = 0.0
     let valid: u64 = 0
     let last = std.f64.NAN
-    let up: f64 = 0.0
-    let down: f64 = 0.0
-    let ema = 0.0
+    if op == 71 || op == 72 { return smooth(x,op,q,rf,mut out) }
     let ruined = false
     if op == 68 || op == 69 || op == 70 {
         for v in x {
@@ -25,7 +23,6 @@ priv fn transform(x: [f64], y: [f64], op: u32, p: f64, q: f64, rf: f64, mut out:
     let limit = if valid > 1 && op == 69 { q*sample_sd(x,0,n,valid) } else { 0.0 }
     if op == 69 && q < 0.0 { return -2 }
     if op == 66 && y.len() == 0 && q < 0.0 { return -2 }
-    if (op == 71 || op == 72) && q < 1.0 { return -2 }
     if op == 65 && y.len() > 0 {
         for r in y {
             if r == r { last = r
@@ -61,18 +58,7 @@ priv fn transform(x: [f64], y: [f64], op: u32, p: f64, q: f64, rf: f64, mut out:
         } else if op == 69 {
             out[i] = if v < avg-limit { avg-limit } else if v > avg+limit { avg+limit } else { v }
         } else if op == 70 { out[i] = if sum == 0.0 { 1.0/n.to_f64() } else { v/sum } }
-        else if op == 71 {
-            valid += 1
-            let a = 2.0/(q+1.0)
-            ema = if valid == 1 { v } else { (1.0-a)*ema+a*v }
-            out[i] = if valid.to_f64() < q { std.f64.NAN } else { ema }
-        } else if op == 72 {
-            let d = v-last
-            last = v
-            up = (1.0-1.0/q)*up + (if d > 0.0 { d/q } else { 0.0 })
-            down = (1.0-1.0/q)*down + (if d < 0.0 { -d/q } else { 0.0 })
-            out[i] = if up+down == 0.0 { std.f64.NAN } else { 100.0*up/(up+down) }
-        } else if op == 73 {
+        else if op == 73 {
             if v > runmax { runmax = v }
             out[i] = runmax
         }

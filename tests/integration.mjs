@@ -21,6 +21,11 @@ const rows = data.map((x) =>
 assert.throws(() => nq.riskParity([[1], [2, 3]]), RangeError);
 const cases = JSON.parse(fs.readFileSync(0));
 const distribution = nq.distribution(cases[0].x);
+for (const period of Object.values(distribution)) {
+  assert.ok("pctPositive" in period);
+  period.pct_positive = period.pctPositive;
+  delete period.pctPositive;
+}
 const range = { start: new Date("2020-01-01"), end: new Date("2022-01-01") };
 const calendars = [
   nq.fomcCalendar(range),

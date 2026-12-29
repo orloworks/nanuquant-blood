@@ -1,0 +1,61 @@
+namespace risk
+
+// Modes 0 and 1 use the first observation and adjusted weights for EMA,
+// or a zero change and the first actual change for RSI. Mode 2 seeds
+// either recursion with a simple mean over observed prices or changes.
+priv fn smooth(x: [f64], op: u32, q: f64, mode: f64, mut out: [f64]) -> i32 {
+    if !natural(q) || q < 1.0 || q > 2147483647.0 { return -2 }
+    let count: u64 = 0
+    let w = q.to_u64()
+    let prev = std.f64.NAN
+    let mean = 0.0
+    let weight = 1.0
+    let a = 2.0/(q+1.0)
+    let gain = 0.0
+    let loss = 0.0
+    for i in 0..x.len() {
+        out[i] = std.f64.NAN
+        let v = x[i]
+        if op == 71 && mode != 2.0 && count > 0 { weight *= 1.0-a }
+        if v != v { continue }
+        if op == 71 {
+            count += 1
+            if mode == 2.0 { mean = seeded(mean,v,count,w) }
+            else if count == 1 { mean = v }
+            else {
+                let next = if mode == 1.0 { 1.0 } else { a }
+                mean = (weight*mean+next*v)/(weight+next)
+                weight = if mode == 1.0 { weight+next } else { 1.0 }
+            }
+            if count >= w { out[i] = mean }
+            continue
+        }
+        let delta = v-prev
+        prev = v
+        if delta != delta && mode != 0.0 { continue }
+        count += 1
+        let up = if delta > 0.0 { delta } else { 0.0 }
+        let down = if delta < 0.0 { -delta } else { 0.0 }
+        if mode == 2.0 {
+            if count <= w {
+                gain += up
+                loss += down
+                if count < w { continue }
+                gain /= q
+                loss /= q
+            } else {
+                gain = (gain*(q-1.0)+up)/q
+                loss = (loss*(q-1.0)+down)/q
+            }
+        } else if count == 1 {
+            gain = up
+            loss = down
+        } else {
+            gain = (1.0-1.0/q)*gain+up/q
+            loss = (1.0-1.0/q)*loss+down/q
+        }
+        if loss > 0.0 { out[i] = 100.0-100.0/(1.0+gain/loss) }
+        else if gain > 0.0 || mode == 2.0 { out[i] = 100.0 }
+    }
+    1
+}

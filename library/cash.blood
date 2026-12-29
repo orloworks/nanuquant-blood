@@ -3,7 +3,7 @@ namespace risk
 priv fn cash(x: [f64], y: [f64], op: u32, days: f64, q: f64, rf: f64, mut z: [f64]) -> i32 {
     if op == 120 {
         if x.len() != 1 || q <= 0.0 { return -2 }
-        z[0] = if x[0] <= -1.0 { -1.0 } else { std.f64.expm1(std.f64.ln(1.0+x[0])*days/q) }
+        z[0] = if x[0] <= -1.0 { -1.0 } else { std.f64.expm1(log_growth(x[0])*days/q) }
         return 1
     }
     if op == 121 || op == 122 {
@@ -24,13 +24,13 @@ priv fn cash(x: [f64], y: [f64], op: u32, days: f64, q: f64, rf: f64, mut z: [f6
     if op == 123 {
         if y.len() != 0 && y.len() != x.len() { return -2 }
         z[0] = 0.0
-        if x.len() < 2 || !(x[0] > 0.0) { return 1 }
+        if x.len() < 2 || !(x[0] > 0.0 && x[0] < std.f64.INFINITY) { return 1 }
         let last = x[0]
         let pending = 0.0
         let growth: f64 = 1.0
         for i in 1..x.len() {
             if y.len() > 0 && y[i] == y[i] { pending += y[i] }
-            if x[i] != x[i] { continue }
+            if !(std.f64.abs(x[i]) < std.f64.INFINITY) { continue }
             if x[i] < 0.0 || (last > 0.0 && x[i] < pending) { z[0] = std.f64.NAN
                 return 1 }
             if last > 0.0 { growth *= (x[i]-pending)/last }
@@ -241,4 +241,52 @@ priv fn trade_returns(x: [f64], logarithmic: bool, mut z: [f64]) -> i32 {
         n += 1
     }
     (n+1).to_i32()
+}
+
+// Correct the rounding introduced by adding a tiny return to one.
+priv fn log_growth(r: f64) -> f64 {
+    let value = 1.0+r
+    if value == 1.0 { return r }
+    if value == std.f64.INFINITY { return r }
+    std.f64.ln(value)*(r/(value-1.0))
+}
+
+// Records are (kind, signed quantity, price, fee). A day ends with
+// kind 0, entries are 1, exits 2 and closing position marks 3.
+priv fn ledger(x: [f64], capital: f64, mut z: [f64]) -> i32 {
+    if x.len()%4 != 0 || !(capital > 0.0) { return -2 }
+    let cash = capital
+    let previous = capital
+    let value: f64 = 0.0
+    let count: u64 = 0
+    for i in 0..x.len()/4 {
+        let kind = x[4*i]
+        let amount = x[4*i+1]*x[4*i+2]
+        let cost = x[4*i+3]/2.0
+        if kind == 1.0 { cash -= amount+cost }
+        else if kind == 2.0 { cash += amount-cost }
+        else if kind == 3.0 { value += amount }
+        else if kind == 0.0 {
+            let nav = cash+value
+            z[4*count] = cash
+            z[4*count+1] = value
+            z[4*count+2] = nav
+            z[4*count+3] = if previous == 0.0 { 0.0 } else { nav/previous-1.0 }
+            previous = nav
+            value = 0.0
+            count += 1
+        } else { return -2 }
+    }
+    (count+1).to_i32()
+}
+
+priv fn trade_summary(x: [f64], y: [f64], mut z: [f64]) -> i32 {
+    if x.len() != y.len() || z.len() < 3 { return -2 }
+    for j in 0..3 { z[j] = 0.0 }
+    for i in 0..x.len() {
+        if x[i] > 0.0 { z[0] += 1.0 }
+        if x[i] < 0.0 { z[1] += 1.0 }
+        z[2] += y[i]
+    }
+    1
 }

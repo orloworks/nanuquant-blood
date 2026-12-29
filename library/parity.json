@@ -1284,7 +1284,7 @@
       "nonfinite": 5,
       "labels": 0,
       "max_abs": 2.1316282072803006e-14,
-      "max_tolerance_fraction": 1.6001472720080456e-06
+      "max_tolerance_fraction": 5.567050903990286e-07
     },
     "wasm": {
       "cases": 5,
@@ -1292,7 +1292,7 @@
       "nonfinite": 5,
       "labels": 0,
       "max_abs": 2.1316282072803006e-14,
-      "max_tolerance_fraction": 1.6001472720080456e-06
+      "max_tolerance_fraction": 5.567050903990286e-07
     }
   },
   "cum_max": {
@@ -1931,16 +1931,16 @@
       "finite": 5,
       "nonfinite": 0,
       "labels": 0,
-      "max_abs": 1.3877787807814457e-16,
-      "max_tolerance_fraction": 8.993810897111955e-07
+      "max_abs": 0.0,
+      "max_tolerance_fraction": 0.0
     },
     "wasm": {
       "cases": 5,
       "finite": 5,
       "nonfinite": 0,
       "labels": 0,
-      "max_abs": 1.3877787807814457e-16,
-      "max_tolerance_fraction": 8.993810897111955e-07
+      "max_abs": 0.0,
+      "max_tolerance_fraction": 0.0
     }
   },
   "simple_dietz": {

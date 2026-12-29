@@ -49,7 +49,7 @@ priv fn drawdowns(x: [f64], op: u32, limit: f64, mut z: [f64]) -> i32 {
                 }
                 if op == 164 {
                     let k = episodes*7
-                    while k >= 7 && z[k-4] > trough {
+                    while limit != -1.0 && k >= 7 && z[k-4] > trough {
                         for j in 0..7 { z[k+j] = z[k-7+j] }
                         k -= 7
                     }
@@ -60,6 +60,12 @@ priv fn drawdowns(x: [f64], op: u32, limit: f64, mut z: [f64]) -> i32 {
                     z[k+4] = length
                     z[k+5] = to_valley
                     z[k+6] = recovery
+                    if limit == -1.0 {
+                        z[k] = if start == start { start } else { -1.0 }
+                        z[k+2] = if end { -1.0 } else { last }
+                        z[k+4] = if end { -1.0 } else { days+1.0 }
+                        z[k+6] = if end { -1.0 } else { recovery }
+                    }
                 }
                 episodes += 1
             }

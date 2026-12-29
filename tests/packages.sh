@@ -17,6 +17,9 @@ npm install --silent --no-audit --no-fund --ignore-scripts "$root"/dist/*.tgz
 cat > smoke.mts <<'JS'
 import nq,{sharpe,batchMetrics} from 'nanuquant-blood'
 import {createNanuQuant} from 'nanuquant-blood/browser'
+const samples: number[]=nq.monteCarlo(Array(12).fill(0.01),{method:"iid",nSims:2,horizon:3}).finalReturns
+if(samples.length!==2 || nq.walkForwardWindows(10,{train:4,test:2}).length!==3)throw Error("options")
+if(nq.oosAggregate([1,2,-1,3]).sharpeStripped!==1)throw Error("summary")
 const v: number=nq.comp([.1,.1])
 if(sharpe([.1,.2])!==batchMetrics([.1,.2])[3])throw Error('named exports')
 if(Math.abs(v-.21)>1e-12 || typeof createNanuQuant!=='function')throw Error("package")

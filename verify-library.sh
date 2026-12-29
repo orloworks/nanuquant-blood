@@ -15,6 +15,7 @@ if [[ ${1:-} != --from-samples ]]; then
 fi
 py=.work/py/.venv/bin/python
 "$py" tests/check.py
+"$py" tests/institutional.py
 "$py" tests/integration.py
 "$py" tests/optimizer.py
 node tests/interfaces.mjs

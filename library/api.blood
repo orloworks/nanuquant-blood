@@ -20,7 +20,7 @@ pub fn nq(x: [f64], y: [f64], op: u32, periods: f64, param: f64, rf: f64, mut ou
     if op >= 100 && op <= 114 && periods <= 46340.0 { return matrix(x,y,op,periods.to_u64(),param,mut out) }
     if op >= 120 && op <= 126 { return cash(x,y,op,periods,param,rf,mut out) }
     if op >= 130 && op <= 147 { return statistics(x,y,op,periods,param,rf,mut out) }
-    if op >= 150 && op <= 162 { return signals(x,y,op,param,mut out) }
+    if op >= 150 && op <= 162 { return signals(x,y,op,param,rf,periods,mut out) }
     if op >= 163 && op <= 166 { return drawdowns(x,op,param,mut out) }
     if op >= 167 && op <= 171 { return conditional(x,y,op,param,mut out) }
     if op >= 172 && op <= 177 { return distribution(x,y,op,periods,param,rf,mut out) }
@@ -36,7 +36,7 @@ pub fn nq(x: [f64], y: [f64], op: u32, periods: f64, param: f64, rf: f64, mut ou
     if (op == 217 || op == 218) && natural(periods) { return hrp(x,periods.to_u64(),op == 218,param,rf,mut out) }
     if op == 219 || op == 220 { return seasonal(x,param,rf == 1.0,op == 220,mut out) }
     if op == 221 { return tilt(x,y,param,rf,mut out) }
-    if op >= 222 && op <= 224 && natural(periods) { return multiple(x,periods.to_u64(),op,param,rf,mut out) }
+    if op >= 222 && op <= 224 && natural(periods) { return multiple(x,y,periods.to_u64(),op,param,rf,mut out) }
     if op == 225 { return period_stats(x,y,mut out) }
     if op == 226 { return oos(x,y,mut out) }
     if op == 227 { return mwr(x,y,mut out) }
@@ -52,9 +52,14 @@ pub fn nq(x: [f64], y: [f64], op: u32, periods: f64, param: f64, rf: f64, mut ou
     if op >= 248 && op <= 251 && natural(periods) { return portfolio_signals(x,y,periods.to_u64(),op,param,rf,mut out) }
     if op >= 252 && op <= 254 && natural(periods) { return backtest(x,y,periods.to_u64(),op,mut out) }
     if (op == 255 || op == 256) && natural(periods) { return simulate_cash(x,y,periods.to_u64(),op,param,rf,mut out) }
-    if op == 257 { return diagnostics(x,y,mut out) }
+    if op == 257 { return diagnostics(x,y,param == 1.0,mut out) }
     if op == 258 { return grid(x,param,mut out) }
     if op == 259 && natural(periods) { return plateau(x,y,periods.to_u64(),param,mut out) }
     if op == 260 { return prices(x,mut out) }
+    if op == 274 { return ledger(x,param,mut out) }
+    if op == 275 { return trade_summary(x,y,mut out) }
+    if op == 272 || op == 273 { return volatility_model(x,op,param,mut out) }
+    if op >= 267 && op <= 271 { return institutional(x,y,op,param,periods,rf,mut out) }
+    if op >= 261 && op <= 266 { return execution(x,y,op,param,rf,mut out) }
     -2
 }

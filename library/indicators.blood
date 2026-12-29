@@ -7,7 +7,7 @@ priv fn seeded(previous: f64, v: f64, count: u64, period: u64) -> f64 {
 }
 
 // Multi-line indicators occupy consecutive rows in the output.
-priv fn signals(x: [f64], y: [f64], op: u32, q: f64, mut out: [f64]) -> i32 {
+priv fn signals(x: [f64], y: [f64], op: u32, q: f64, mode: f64, periods: f64, mut out: [f64]) -> i32 {
     if !(q >= 1.0 && q <= 2147483647.0 && q == std.f64.floor(q)) { return -2 }
     let n = x.len()
     let w = q.to_u64()
@@ -16,16 +16,23 @@ priv fn signals(x: [f64], y: [f64], op: u32, q: f64, mut out: [f64]) -> i32 {
     let lines: u64 = if multi { 3 } else { 1 }
     if out.len() < lines*n { return -2 }
     for i in 0..(lines*n) { out[i] = std.f64.NAN }
+    let high_water = 0.0
+    let scale = (if mode == 1.0 || mode == 3.0 { 100.0 } else { 1.0 })*(if op == 154 && mode >= 2.0 { std.f64.sqrt(periods) } else { 1.0 })
     let valid: u64 = 0
     let fast: f64 = 0.0
     let slow: f64 = 0.0
     let signal: f64 = 0.0
     for i in 0..n {
         if x[i] != x[i] { continue }
-        if op == 150 { out[i] = x[i]
+        if op == 150 { out[i] = if mode == 1.0 && x[i] <= 0.0 { std.f64.NAN } else { x[i] }
             continue }
+        if op == 153 && mode >= 2.0 {
+            if x[i] > high_water { high_water = x[i] }
+            out[i] = (high_water-x[i])/high_water*scale
+            continue
+        }
         if op == 151 {
-            if i >= w { out[i] = x[i]/x[i-w]-1.0 }
+            if i >= w { out[i] = (x[i]/x[i-w]-1.0)*scale }
             continue
         }
         if op == 158 || op == 159 {
@@ -86,25 +93,27 @@ priv fn signals(x: [f64], y: [f64], op: u32, q: f64, mut out: [f64]) -> i32 {
         }
         if gap { continue }
         let mean = sum/q
-        if op == 152 { out[i] = dd }
-        else if op == 153 { out[i] = (top-x[i])/top }
-        else if op == 155 { out[i] = mean }
+        if op == 152 { out[i] = dd*scale }
+        else if op == 153 { out[i] = (top-x[i])/top*scale }
+        else if op == 155 { out[i] = mean*scale }
         else if op == 161 || op == 162 {
             let payoff = div0(div0(pos,wins),div0(neg,losses))
             out[i] = if op == 161 { payoff } else { payoff*div0(wins,wins+losses) }
         } else {
             let ss = 0.0
+            let flat = true
             let xy = 0.0
             let xx = 0.0
             for j in start..=i {
                 let v = if change { x[j]/x[j-1]-1.0 } else { x[j] }
+                if j > start && (if change { x[j-1]/x[j-2]-1.0 } else { x[j-1] }) != v { flat = false }
                 let t = (j-start).to_f64()-(q-1.0)/2.0
                 ss += (v-mean)*(v-mean)
                 xy += t*(v-mean)
                 xx += t*t
             }
-            if op == 154 { out[i] = std.f64.sqrt(ss/(q-1.0)) }
-            if op == 156 { out[i] = xy*xy/(xx*ss) }
+            if op == 154 { out[i] = if flat && w > 1 { 0.0 } else { std.f64.sqrt(ss/(q-1.0))*scale } }
+            if op == 156 && !flat { out[i] = xy*xy/(xx*ss) }
             if op == 157 {
                 let width = 2.0*std.f64.sqrt(ss/q)
                 out[i] = mean

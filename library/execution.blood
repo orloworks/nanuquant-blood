@@ -1,0 +1,64 @@
+namespace risk
+
+// Fills are represented by parallel price and quantity vectors. For
+// implementation shortfall the last five y values are decision price,
+// side, arrival price, closing mark and quantity left unfilled.
+priv fn execution(x: [f64], y: [f64], op: u32, q: f64, r: f64, mut z: [f64]) -> i32 {
+    let n = x.len()
+    if z.len() < 7 { return -2 }
+    if op == 261 {
+        if n != 5 || x[0] < 0.0 || x[1] <= 0.0 || x[2] < 0.0 { return -2 }
+        z[0] = if x[0] == 0.0 { 0.0 } else { x[3]*(x[2]/std.f64.sqrt(252.0))*std.f64.pow(x[0]/x[1],x[4]) }
+        return 1
+    }
+    if op == 262 {
+        if y.len() != n && y.len() != 2*n { return -2 }
+        let total = 0.0
+        for i in 0..n {
+            let mid = if y.len() == n { (x[i]+y[i])*0.5 } else { y[i+n] }
+            total += (y[i]-x[i])/mid*10000.0
+        }
+        z[0] = total/n.to_f64()
+        return 1
+    }
+    if op == 266 {
+        if !(q >= 1.0 && q <= 2147483647.0) { return -2 }
+        let lag = q.to_u64()
+        if n <= lag { z[0] = 0.0
+            return 1 }
+        let mean = 0.0
+        for v in x { mean += v }
+        mean /= n.to_f64()
+        z[0] = div0(autocov(x,n,mean,lag),autocov(x,n,mean,0))
+        return 1
+    }
+    if (op == 265 && y.len() != n+5) || (op != 265 && y.len() != n) { return -2 }
+    let shares = 0.0
+    let notional = 0.0
+    for i in 0..n {
+        shares += y[i]
+        notional += y[i]*x[i]
+    }
+    if shares == 0.0 {
+        for j in 0..7 { z[j] = 0.0 }
+        return 1
+    }
+    let price = notional/shares
+    if op == 263 { z[0] = price
+        return 1 }
+    if op == 264 { z[0] = r*(price-q)/q*10000.0
+        return 1 }
+    let decision = y[n]
+    if decision <= 0.0 { return -2 }
+    let side = y[n+1]
+    let arrival = y[n+2]
+    let mark = y[n+3]
+    z[1] = side*(arrival-decision)*shares
+    z[2] = side*(price-arrival)*shares
+    z[3] = if y[n+4] > 0.0 { side*(mark-decision)*y[n+4] } else { 0.0 }
+    z[4] = side*(price-decision)/decision*10000.0
+    z[5] = side*(mark-price)*shares
+    z[6] = side*(mark-decision)*shares
+    z[0] = z[6]-z[5]+z[3]
+    1
+}

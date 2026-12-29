@@ -1,0 +1,16 @@
+{
+  "py": {
+    "failure": 610,
+    "error": 18,
+    "skipped": 1,
+    "passed": 309,
+    "exit": 1
+  },
+  "ts": {
+    "failure": 1417,
+    "error": 0,
+    "skipped": 5,
+    "passed": 340,
+    "exit": 1
+  }
+}

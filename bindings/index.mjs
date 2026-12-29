@@ -3,12 +3,22 @@ import {
   earningsCalendar,
   fetchEventCalendar,
 } from "./calendars.mjs";
-import { install } from "./helpers.mjs";
+import {
+  install,
+  installIndicators,
+  installRandom,
+  installStatistics,
+  installCash,
+  installSimulation,
+  installInference,
+} from "./helpers.mjs";
 import sections from "./report.json" with { type: "json" };
 import ops from "./operations.json" with { type: "json" };
 
 function flat(x) {
   if (typeof x === "number") return [[x], 0];
+  if (!Array.isArray(x) && !ArrayBuffer.isView(x))
+    throw new TypeError("expected a numeric array");
   if (!Array.isArray(x[0]) && !ArrayBuffer.isView(x[0])) return [x, 0];
   const n = x[0].length;
   if (!n || x.some((r) => r.length !== n))
@@ -99,7 +109,7 @@ export function createNanuQuant(bytes) {
       width = n + 1;
       length = width * (op === 255 ? 2 : 6);
       scratch = 12 * n + 2 * (a.length / n) + 32;
-    } else if (op === 257) scratch = a.length + 3;
+    } else if (op === 257) scratch = 3 * a.length + 4;
     else if (op >= 252 && op <= 254) {
       if (!n) throw new RangeError("expected matrix");
       periods = n;
@@ -209,6 +219,11 @@ export function createNanuQuant(bytes) {
         193: 3,
         194: param * (a.length + 5) + 5 * (a.length + 1) + 1,
       }[op];
+      if (op === 194 && b.length >= 6) {
+        if (!Number.isSafeInteger(b[4]) || b[4] < 1)
+          throw new RangeError("invalid horizon");
+        length = param * (b[4] + 5) + (b.length - 6) * (b[4] + 1) + 1;
+      }
       scratch = 10 + a.length * 2 + param + length;
     } else if (
       (op >= 181 && op <= 188) ||
@@ -277,7 +292,7 @@ export function createNanuQuant(bytes) {
       scratch,
       op >= 181 && op <= 184 ? 3 * a.length : 0,
       op === 180 ? 2 * a.length : 0,
-      op === 173 && param <= 1e6 ? 5 * Math.floor(param) : 0,
+      op === 173 && param <= 1e6 ? (rate >= 2 ? 6 : 5) * Math.floor(param) : 0,
       op === 178 ? 5 * a.length : 0,
       op === 164 ? 7 * a.length : 0,
       a.length,
@@ -286,7 +301,8 @@ export function createNanuQuant(bytes) {
       op >= 109 && op <= 114 ? 2 * n * n + n : 0,
     );
     const size = 8 * (cap + a.length + b.length);
-    if (size >= 2 ** 31) throw new RangeError("too large for wasm32");
+    if (!Number.isSafeInteger(size) || size <= 0 || size >= 2 ** 31)
+      throw new RangeError("too large for wasm32");
     const ptr = e.blood_alloc(size, 16) >>> 0;
     if (!ptr) throw new RangeError("allocation failed");
     try {
@@ -321,6 +337,7 @@ export function createNanuQuant(bytes) {
         const rows = Array.from(
           new Float64Array(e.memory.buffer, end, 4 * (rc - 1)),
         );
+        if (options.rawEpisodes) return rows;
         const keys =
           "mean std min max count median p5 p95 pct_positive skew kurtosis".split(
             " ",
@@ -372,7 +389,7 @@ export function createNanuQuant(bytes) {
           Array.from(new Float64Array(e.memory.buffer, end + i * 56, 7)),
         );
       if ((op === 173 || op === 178) && rc > 0) {
-        const w = op === 173 ? 5 : 3;
+        const w = op === 173 ? (rate >= 2 ? 6 : 5) : 3;
         return Array.from({ length: rc - 1 }, (_, i) =>
           Array.from(new Float64Array(e.memory.buffer, end + i * w * 8, w)),
         );
@@ -529,10 +546,31 @@ export function createNanuQuant(bytes) {
       name === "var"
         ? "varMetric"
         : name.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
-    api[alias] = (x, y, opts) => compute(name, x, y, opts);
+    api[alias] = (x, y, opts) => {
+      if (
+        y &&
+        typeof y === "object" &&
+        !Array.isArray(y) &&
+        !ArrayBuffer.isView(y) &&
+        opts === undefined
+      ) {
+        opts = y;
+        y = [];
+      }
+      if (opts)
+        opts = {
+          ...opts,
+          periods: opts.periods ?? opts.periodsPerYear,
+          rate: opts.rate ?? opts.riskFreeRate ?? opts.seed,
+          param: opts.param ?? opts.rollingPeriod ?? opts.confidence,
+        };
+      if (typeof y === "number" && ops[name][0] >= 90 && ops[name][0] <= 99)
+        return compute(name, x, [], { ...opts, param: y });
+      return compute(name, x, y, opts);
+    };
   }
   Object.assign(api, { fomcCalendar, earningsCalendar, fetchEventCalendar });
-  api.distribution = (x, dates = [], { compounded = true } = {}) => {
+  api.distribution = (x, dates = [], { compounded = true, bins } = {}) => {
     const result = {};
     for (const label of ["Daily", "Weekly", "Monthly", "Quarterly", "Yearly"]) {
       const values =
@@ -541,20 +579,21 @@ export function createNanuQuant(bytes) {
           : compute(label.toLowerCase() + "_returns", x, dates, {
               param: Number(!compounded),
             }).map((row) => row[2]);
-      const keys =
-        "mean std min max count median p5 p95 pct_positive skew kurtosis".split(
-          " ",
-        );
-      const stats = compute("summary_stats", values);
       result[label] = {
         values,
         outliers: compute("iqr_outliers", values),
-        ...Object.fromEntries(keys.map((k, i) => [k, stats[i]])),
+        ...api.summaryStats(values, { bins }),
       };
     }
     return result;
   };
   install(api, config, defaults);
+  installIndicators(api);
+  installRandom(api, e);
+  installStatistics(api);
+  installCash(api);
+  installSimulation(api, e);
+  installInference(api);
   let batchPtr = 0,
     capacity = 0;
   api.batchMetrics = (values, width = values.length) => batch(values, width, 0);
@@ -565,7 +604,8 @@ export function createNanuQuant(bytes) {
     const n = values.length,
       len = (mode ? 1 : 5) * (n / width),
       size = 8 * (n + len);
-    if (size >= 2 ** 31) throw new RangeError("too large for wasm32");
+    if (!Number.isSafeInteger(size) || size <= 0 || size >= 2 ** 31)
+      throw new RangeError("too large for wasm32");
     if (size > capacity) {
       if (batchPtr) e.blood_free(batchPtr, capacity);
       capacity = 0;

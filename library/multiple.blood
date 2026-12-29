@@ -2,8 +2,17 @@ namespace risk
 
 // The stationary bootstrap uses the same sampled time indices for every row.
 // Evaluate the symmetric spectral kernel directly on circular autocovariances.
-priv fn multiple(x: [f64], t: u64, op: u32, q: f64, seed: f64, mut z: [f64]) -> i32 {
-    if t < 11 || x.len()%t != 0 || !natural(q) || q < 1.0 || q > 1000000.0 || !(seed >= 0.0 && seed <= 9007199254740991.0) { return -2 }
+priv fn multiple(x: [f64], options: [f64], t: u64, op: u32, q: f64, seed: f64, mut z: [f64]) -> i32 {
+    let block: f64 = 0.0
+    let root: u64 = 0
+    if options.len() != 0 {
+        if options.len() != 3 || !(options[0] >= 0.0 && options[0] <= 4294967295.0 && options[1] >= 0.0 && options[1] <= 4294967295.0 && options[2] >= 0.0) { return -2 }
+        block = options[2]
+        root = options[0].to_u64() | (options[1].to_u64() << 32)
+    }
+    let auto_block = block == 0.0
+    if t < 3 || x.len()%t != 0 || !natural(q) || q < 1.0 || q > 1000000.0 || !(seed >= 0.0 && seed <= 9007199254740991.0) { return -2 }
+    if options.len() == 0 { root = seed.to_u64() }
     let m = x.len()/t
     if m == 0 || z.len() < 10*m+2*t+8 { return -2 }
     let indices = t
@@ -24,9 +33,8 @@ priv fn multiple(x: [f64], t: u64, op: u32, q: f64, seed: f64, mut z: [f64]) -> 
         if ok { z[indices+n] = j.to_f64()
             n += 1 }
     }
-    if n < 11 { return -2 }
+    if n < 3 || (auto_block && n < 11) { return -2 }
     let size = n.to_f64()
-    let block = 0.0
     for i in 0..m {
         let sum = 0.0
         for j in 0..n {
@@ -34,7 +42,7 @@ priv fn multiple(x: [f64], t: u64, op: u32, q: f64, seed: f64, mut z: [f64]) -> 
             sum += z[j]
         }
         z[means+i] = sum/size
-        block += block_length(z,n,false)/m.to_f64()
+        if auto_block { block += block_length(z,n,false)/m.to_f64() }
     }
     if block < 1.0 { block = 1.0 }
     if block > size { block = size }
@@ -72,7 +80,7 @@ priv fn multiple(x: [f64], t: u64, op: u32, q: f64, seed: f64, mut z: [f64]) -> 
     let upper: f64 = 1.0
     let consistent: f64 = 1.0
     for path in 0..q.to_u64() {
-        let state = stream(seed.to_u64(),path)
+        let state = stream(root,path)
         let index: u64 = 0
         for i in 0..m { z[sums+i] = 0.0 }
         for j in 0..n {

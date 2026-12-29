@@ -3,7 +3,7 @@ namespace risk
 // SplitMix64 and xoshiro128** (Blackman and Vigna, public domain).
 // Use one independent stream per path, as in nanuquant/_rng.py.
 priv fn mix(seed: u64, i: u64) -> u64 {
-    let z = seed.wrapping_add((i+1).wrapping_mul(0x9e3779b97f4a7c15))
+    let z = seed.wrapping_add(i.wrapping_add(1).wrapping_mul(0x9e3779b97f4a7c15))
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9)
     z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb)
     z ^ (z >> 31)
@@ -91,7 +91,7 @@ priv fn block_length(x: [f64], n: u64, circular: bool) -> f64 {
 
 priv fn resample(x: [f64], y: [f64], op: u32, p: f64, q: f64, r: f64, mut z: [f64]) -> i32 {
     let n = x.len()
-    if !(q >= 1.0 && q <= 1000000.0 && r >= 0.0 && r <= 9007199254740991.0) || n < 2 { return -2 }
+    if !(q >= 1.0 && q <= 1000000.0 && r >= 0.0 && r <= 9007199254740991.0) || n == 0 { return -2 }
     let sims = q.to_u64()
     let seed = r.to_u64()
     let size = n.to_f64()
@@ -101,9 +101,30 @@ priv fn resample(x: [f64], y: [f64], op: u32, p: f64, q: f64, r: f64, mut z: [f6
         z[1] = block_length(x,n,true)
         return 1
     }
-    if op != 194 && y.len() != n { return -2 }
-    if z.len() < n+sims+10 { return -2 }
-    if op == 194 && z.len() < n+sims+10+sims*(n+5)+5*(n+1) { return -2 }
+    // Optional header after the baseline: stream words, method, block,
+    // horizon, confidence, then zero or more percentile levels.
+    let start: u64 = if op == 194 { 0 } else { n }
+    let custom = y.len() != start
+    let method: u64 = 0
+    let horizon = n
+    let levels: u64 = 5
+    let block: f64 = 0.0
+    let alpha: f64 = 0.025
+    if custom {
+        if y.len() < start+6 { return -2 }
+        if !(y[start] >= 0.0 && y[start] <= 4294967295.0 && y[start+1] >= 0.0 && y[start+1] <= 4294967295.0 && y[start+2] >= 0.0 && y[start+2] <= 2.0 && y[start+3] >= 0.0 && y[start+4] >= 1.0 && y[start+4] <= 2147483647.0 && y[start+5] > 0.0 && y[start+5] < 1.0) { return -2 }
+        seed = y[start].to_u64() | (y[start+1].to_u64() << 32)
+        method = y[start+2].to_u64()
+        block = y[start+3]
+        alpha = (1.0-y[start+5])*0.5
+        if op == 194 {
+            horizon = y[start+4].to_u64()
+            levels = y.len()-6
+            for j in 6..y.len() { if !(y[j] >= 0.0 && y[j] <= 100.0) { return -2 } }
+        }
+    }
+    if z.len() < n+sims+10 || (op == 193 && z.len() < 2*n) { return -2 }
+    if op == 194 && z.len() < n+sims+10+sims*(horizon+5)+levels*(horizon+1) { return -2 }
     let total = 0.0
     let weight = 0.0
     let level = 0.0
@@ -124,12 +145,15 @@ priv fn resample(x: [f64], y: [f64], op: u32, p: f64, q: f64, r: f64, mut z: [f6
         total += z[i]
     }
     let observed = if op == 192 { total/weight } else { total/size }
-    let block: f64 = 1.0
     if op == 191 || op == 194 {
-        if n < 11 { return -2 }
-        block = block_length(z,n,false)
+        if method == 2 { block = 1.0 }
+        if block == 0.0 {
+            if n < 11 { return -2 }
+            block = block_length(z,n,method == 1)
+        }
         if block < 1.0 { block = 1.0 }
         if block > size { block = size }
+        if method == 1 { block = std.f64.floor(block+0.5) }
     }
     let hits: f64 = 0.0
     let path_start = n+sims+10
@@ -157,7 +181,7 @@ priv fn resample(x: [f64], y: [f64], op: u32, p: f64, q: f64, r: f64, mut z: [f6
             if dd >= realised-1e-12 { hits += 1.0 }
             continue
         }
-        let base = path_start+path*(n+5)
+        let base = path_start+path*(horizon+5)
         let wealth: f64 = 1.0
         let high: f64 = 1.0
         let worst: f64 = 0.0
@@ -166,8 +190,8 @@ priv fn resample(x: [f64], y: [f64], op: u32, p: f64, q: f64, r: f64, mut z: [f6
         let mean = 0.0
         let ss = 0.0
         if op == 194 { z[base] = 0.0 }
-        for i in 0..n {
-            if op == 192 || i == 0 || fresh(mut state,block) { index = pick(mut state,n) }
+        for i in 0..horizon {
+            if op == 192 || method == 2 || i == 0 || (method == 1 && i%block.to_u64() == 0) || (method == 0 && fresh(mut state,block)) { index = pick(mut state,n) }
             else { index = (index+1)%n }
             let v = z[index]
             sum += v
@@ -187,10 +211,10 @@ priv fn resample(x: [f64], y: [f64], op: u32, p: f64, q: f64, r: f64, mut z: [f6
             }
         }
         if op == 194 {
-            z[base+n+1] = wealth-1.0
-            z[base+n+2] = worst
-            z[base+n+3] = longest
-            z[base+n+4] = div0(std.f64.pow(wealth,p/size)-1.0,std.f64.sqrt(ss/(size-1.0)*p))
+            z[base+horizon+1] = wealth-1.0
+            z[base+horizon+2] = worst
+            z[base+horizon+3] = longest
+            z[base+horizon+4] = if horizon < 2 || ss == 0.0 { 0.0 } else { div0(std.f64.pow(wealth,p/horizon.to_f64())-1.0,std.f64.sqrt(ss/(horizon-1).to_f64()*p)) }
         } else {
             let value = if op == 192 { sum/mass } else { sum/size }
             if value-observed >= observed-1e-12 { hits += 1.0 }
@@ -198,15 +222,18 @@ priv fn resample(x: [f64], y: [f64], op: u32, p: f64, q: f64, r: f64, mut z: [f6
         }
     }
     if op == 194 {
-        let offset = path_start+sims*(n+5)
-        let levels: [f64;5] = [0.05,0.25,0.5,0.75,0.95]
-        for i in 0..=n {
-            for k in 0..sims { z[k] = z[path_start+k*(n+5)+i] }
+        let offset = path_start+sims*(horizon+5)
+        let defaults: [f64;5] = [0.05,0.25,0.5,0.75,0.95]
+        for i in 0..=horizon {
+            for k in 0..sims { z[k] = z[path_start+k*(horizon+5)+i] }
             sort_values(mut z,sims)
-            for j in 0..5 { z[offset+j*(n+1)+i] = quant(z,sims,levels[j]) }
+            for j in 0..levels {
+                let level = if custom { y[6+j]/100.0 } else { defaults[j] }
+                z[offset+j*(horizon+1)+i] = quant(z,sims,level)
+            }
         }
-        for i in 0..(sims*(n+5)+5*(n+1)) { z[i] = z[path_start+i] }
-        z[sims*(n+5)+5*(n+1)] = block
+        for i in 0..(sims*(horizon+5)+levels*(horizon+1)) { z[i] = z[path_start+i] }
+        z[sims*(horizon+5)+levels*(horizon+1)] = block
         return 1
     }
     if op == 193 {
@@ -217,8 +244,8 @@ priv fn resample(x: [f64], y: [f64], op: u32, p: f64, q: f64, r: f64, mut z: [f6
     }
     for i in 0..sims { z[i] = z[n+i] }
     sort_values(mut z,sims)
-    let lower = quant(z,sims,0.025)
-    let upper = quant(z,sims,0.975)
+    let lower = quant(z,sims,alpha)
+    let upper = quant(z,sims,1.0-alpha)
     z[0] = (hits+1.0)/(q+1.0)
     if op == 192 {
         z[1] = std.f64.expm1(observed)
@@ -238,9 +265,18 @@ priv fn resample(x: [f64], y: [f64], op: u32, p: f64, q: f64, r: f64, mut z: [f6
 
 // y holds training length, test length, step, embargo and expanding flag.
 priv fn calibration(x: [f64], y: [f64], q: f64, seed: f64, mut z: [f64]) -> i32 {
-    if y.len() != 5 || !natural(q) || q < 1.0 || q > 1000000.0 || !(seed >= 0.0 && seed <= 9007199254740991.0) { return -2 }
-    for v in y { if !natural(v) { return -2 } }
-    if y[0] < 11.0 || y[1] < 1.0 || y[2] < 1.0 || y[4] > 1.0 { return -2 }
+    if (y.len() != 5 && y.len() != 9) || !natural(q) || q < 1.0 || q > 1000000.0 || !(seed >= 0.0 && seed <= 9007199254740991.0) { return -2 }
+    for i in 0..5 { if !natural(y[i]) { return -2 } }
+    let method: u64 = 0
+    let requested: f64 = 0.0
+    let initial = seed.to_u64()
+    if y.len() == 9 {
+        if !(y[5] >= 0.0 && y[5] <= 4294967295.0 && y[6] >= 0.0 && y[6] <= 4294967295.0 && y[7] >= 0.0 && y[7] <= 2.0 && y[8] >= 0.0) { return -2 }
+        initial = y[5].to_u64() | (y[6].to_u64() << 32)
+        method = y[7].to_u64()
+        requested = if method == 2 { 1.0 } else { y[8] }
+    }
+    if y[0] < 1.0 || (requested == 0.0 && y[0] < 11.0) || y[1] < 1.0 || y[2] < 1.0 || y[4] > 1.0 { return -2 }
     for v in x { if !(std.f64.abs(v) < std.f64.INFINITY) { return -2 } }
     let sims = q.to_u64()
     let base = x.len()+sims
@@ -259,19 +295,21 @@ priv fn calibration(x: [f64], y: [f64], q: f64, seed: f64, mut z: [f64]) -> i32 
         let start = if y[4] == 0.0 { end-train } else { 0 }
         let n = end-start
         for i in 0..n { z[i] = x[start+i] }
-        let block = block_length(z,n,false)
+        let block = if requested == 0.0 { block_length(z,n,method == 1) } else { requested }
         if block < 1.0 { block = 1.0 }
+        if block > n.to_f64() { block = n.to_f64() }
+        if method == 1 { block = std.f64.floor(block+0.5) }
         let actual: f64 = 1.0
         for i in end+gap..end+gap+horizon { actual *= if x[i] < -1.0 { 0.0 } else { 1.0+x[i] } }
         actual -= 1.0
         let pit: f64 = 0.0
-        let root = mix(seed.to_u64(),windows)
+        let root = mix(initial,windows)
         for path in 0..sims {
             let state = stream(root,path)
             let wealth: f64 = 1.0
             let index: u64 = 0
             for i in 0..horizon {
-                if i == 0 || fresh(mut state,block) { index = pick(mut state,n) }
+                if i == 0 || method == 2 || (method == 1 && i%block.to_u64() == 0) || (method == 0 && fresh(mut state,block)) { index = pick(mut state,n) }
                 else { index = (index+1)%n }
                 let v = x[start+index]
                 wealth *= if v < -1.0 { 0.0 } else { 1.0+v }
@@ -312,4 +350,41 @@ priv fn calibration(x: [f64], y: [f64], q: f64, seed: f64, mut z: [f64]) -> i32 
     z[8*windows+2] = mean/size
     z[8*windows+3] = ks
     (8*windows+5).to_i32()
+}
+
+// The public generator and the simulation kernels share one implementation.
+// The host owns the state block, so separate instances cannot share a stream.
+@export("nq_mix")
+pub fn nq_mix(seed: u64, index: u64) -> u64 {
+    mix(seed,index)
+}
+
+@export("nq_random")
+pub fn nq_random(mut words: [u64], bound: u64) -> f64 {
+    if words.len() != 4 || bound > 4294967296 { return std.f64.NAN }
+    let s = [words[0],words[1],words[2],words[3]]
+    let value = 0.0
+    if bound == 0 {
+        let high = draw(mut s) >> 5
+        let low = draw(mut s) >> 6
+        value = (high*67108864+low).to_f64()/9007199254740992.0
+    } else if bound == 4294967296 { value = draw(mut s).to_f64() }
+    else { value = pick(mut s,bound).to_f64() }
+    for i in 0..4 { words[i] = s[i] }
+    value
+}
+
+@export("nq_indices")
+pub fn nq_indices(seed: u64, first: u64, length: u64, pool: u64, method: u32, block: f64, mut out: [i32]) -> i32 {
+    if length == 0 || pool == 0 || pool > 2147483647 || out.len()%length != 0 || method > 2 || !(block >= 1.0 && block < 4294967296.0) { return -2 }
+    for k in 0..(out.len()/length) {
+        let state = stream(seed,first.wrapping_add(k))
+        let index: u64 = 0
+        for j in 0..length {
+            if j == 0 || method == 2 || (method == 1 && j%block.to_u64() == 0) || (method == 0 && fresh(mut state,block)) { index = pick(mut state,pool) }
+            else { index = (index+1)%pool }
+            out[k*length+j] = index.to_i32()
+        }
+    }
+    1
 }

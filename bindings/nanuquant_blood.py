@@ -4,7 +4,7 @@ from __future__ import annotations
 import ctypes as c
 import json
 from pathlib import Path
-from functools import partial
+from functools import partial, lru_cache
 
 _root = Path(__file__).resolve().parent
 operations = json.loads((_root / "operations.json").read_text())
@@ -104,6 +104,10 @@ def _flat(values):
         values = values.returns()
     if isinstance(values, (int, float)):
         return [values], 0
+    if hasattr(values, "to_list") and str(getattr(values, "dtype", "")).startswith(
+        ("Date", "Datetime")
+    ):
+        return values.to_list(), 0
     if hasattr(values, "to_numpy"):
         values = values.to_numpy()
     try:
@@ -122,6 +126,7 @@ def _flat(values):
     if hasattr(values, "tolist"):
         values = values.tolist()
     values = list(values)
+    values = [float("nan") if item is None else item for item in values]
     if values and isinstance(values[0], (list, tuple)):
         width = len(values[0])
         if not width or any(len(r) != width for r in values):
@@ -143,8 +148,8 @@ def _array_of(values):
     )
 
 
-def compute(name, x, y=(), *, param=None, periods=None, rate=None):
-    spec = operations[name]
+def compute(name, x, y=(), *, param=None, periods=None, rate=None, bins=None):
+    spec = (name,) if isinstance(name, int) and 261 <= name <= 275 else operations[name]
     op = spec[0]
     if param is None and op in (50, 51):
         param = _config.var_confidence
@@ -178,7 +183,25 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None):
     width = 0
     scalar = True
     scratch = 0
-    if op == 260:
+    if op == 275:
+        scalar, length = False, 3
+    elif op in (272, 273):
+        if not 1 <= q <= 1000000 or int(q) != q:
+            raise ValueError("invalid lag or horizon")
+        scalar = False
+        length = len(a) + 3 if op == 272 else 2
+        if op == 273:
+            scratch = len(a) + (len(a) - int(q)) * (int(q) + 1)
+    elif op in (267, 268, 269, 271):
+        if not n:
+            raise ValueError("expected matrix")
+        q = n
+        length = {267: 2 * n * n + 1, 268: n * n, 269: 1, 271: n + 1}[op]
+        scratch = 2 * n * n + n if op == 267 else n * n
+        scalar = op == 269
+    elif op == 265:
+        length, scalar = 7, False
+    elif op == 260:
         scalar, length = False, max(len(a) - 1, 0)
     elif op == 258:
         if n != 7 or not (0 <= q <= 1e6 and int(q) == q):
@@ -304,6 +327,11 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None):
             193: 3,
             194: q * (len(a) + 5) + 5 * (len(a) + 1) + 1,
         }[op]
+        if op == 194 and len(b) >= 6:
+            h = int(b[4])
+            if h < 1 or h > 2**31 - 1:
+                raise ValueError("invalid horizon")
+            length = q * (h + 5) + (len(b) - 6) * (h + 1) + 1
         scratch = 10 + len(a) + q + length + len(a)
     elif op == 226:
         scalar, length = False, 9
@@ -366,7 +394,7 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None):
         3 * len(a) if 181 <= op <= 184 else 0,
         2 * len(a) if op == 180 else 0,
         5 * len(a) if op == 178 else 0,
-        5 * int(q) if op == 173 and 0 < q <= 1000000 else 0,
+        (6 if rate >= 2 else 5) * int(q) if op == 173 and 0 < q <= 1000000 else 0,
         7 * len(a) if op == 164 else 0,
         len(a),
         length,
@@ -383,6 +411,8 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None):
         raise ValueError(f"Blood trap in {name}")
     if op in (214, 215) and rc > 0:
         return [list(map(int, out[4 * i : 4 * i + 4])) for i in range(rc - 1)]
+    if op == 274 and rc > 0:
+        return out[: 4 * (rc - 1)]
     if rc > 0 and op in (237, 238, 253, 257):
         return out[: rc - 1]
     if rc > 0 and op == 240:
@@ -392,9 +422,7 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None):
             "unrecovered": sum(v != v for v in out[2 : 4 * (rc - 1) : 4]),
         }
         for j, k in enumerate(["depth", "time_to_valley", "recovery_time", "duration"]):
-            result[k] = dict(
-                zip(keys, compute("summary_stats", out[j : 4 * (rc - 1) : 4]))
-            )
+            result[k] = _summary(out[j : 4 * (rc - 1) : 4], bins)
         return result
     if rc > 0 and op in (228, 229):
         cols = 6 if op == 228 else 5
@@ -412,7 +440,7 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None):
     if op in (164, 258) and rc > 0:
         return [out[i * 7 : i * 7 + 7] for i in range(rc - 1)]
     if op in (173, 178) and rc > 0:
-        width = 5 if op == 173 else 3
+        width = (6 if rate >= 2 else 5) if op == 173 else 3
         return [out[i * width : (i + 1) * width] for i in range(rc - 1)]
     if 181 <= op <= 184 and rc > 0:
         return [out[i * 3 : i * 3 + 3] for i in range(rc - 1)]
@@ -433,9 +461,11 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None):
     return out[:length]
 
 
+@lru_cache(None)
 def __getattr__(name):
     if name in operations:
-        return partial(_invoke, name)
+        operation = partial(_invoke, name)
+        return operation
     raise AttributeError(name)
 
 
@@ -573,7 +603,7 @@ __all__ += [
 ]
 
 
-def distribution(returns, *, dates=None, compounded=True):
+def distribution(returns, *, dates=None, compounded=True, bins=None):
     x, _ = _flat(returns)
     days = [] if dates is None else dates
     result = {}
@@ -592,7 +622,7 @@ def distribution(returns, *, dates=None, compounded=True):
         result[label] = dict(
             values=series,
             outliers=compute("iqr_outliers", series),
-            **dict(zip(keys, compute("summary_stats", series))),
+            **_summary(series, bins),
         )
     return result
 
@@ -733,16 +763,20 @@ class MetricsNamespace:
         self.expr = expr
 
     def __getattr__(self, name):
-        if name not in operations or operations[name][0] > 55:
+        if (
+            name not in operations
+            or operations[name][0] > 55
+            and not 90 <= operations[name][0] <= 99
+        ):
             raise AttributeError(name)
 
         def apply(**opts):
             import polars as pl
 
             return self.expr.map_batches(
-                lambda series: compute(name, series, **opts),
+                lambda series: _invoke(name, series, **opts),
                 return_dtype=pl.Float64,
-                returns_scalar=True,
+                returns_scalar=operations[name][0] <= 55,
             )
 
         return apply
@@ -753,13 +787,8 @@ class IndicatorsNamespace(MetricsNamespace):
         if not hasattr(indicators, name):
             raise AttributeError(name)
 
-        def apply(**opts):
-            import polars as pl
-
-            return self.expr.map_batches(
-                lambda series: pl.Series(getattr(indicators, name)(series, **opts)),
-                return_dtype=pl.Float64,
-            )
+        def apply(*args, **opts):
+            return getattr(indicators, name)(self.expr, *args, **opts)
 
         return apply
 
@@ -902,6 +931,7 @@ CovarianceResult = namedtuple(
     "CovarianceResult",
     ("matrix", "correlation_matrix", "volatilities", "shrinkage_intensity"),
 )
+PSRResult = namedtuple("PSRResult", ("psr", "p_value"))
 LinearFit = namedtuple("LinearFit", ("slope", "intercept", "r_squared"))
 MeanDifferenceResult = namedtuple(
     "MeanDifferenceResult",
@@ -1001,8 +1031,322 @@ _results = {
 }
 
 
-def _invoke(name, x, y=(), **opts):
+def _positive(value, label):
+    import numbers
+
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral) or value < 1:
+        raise ValueError(f"{label} must be >= 1")
+    return int(value)
+
+
+def _summary(values, bins=None):
+    keys = "mean std min max count median p5 p95 pct_positive skew kurtosis".split()
+    data = dict(zip(keys, compute("summary_stats", values)))
+    data["count"] = int(data["count"])
+    if bins is not None:
+        data["histogram"] = _histogram(values, bins)
+    return data
+
+
+def _histogram(values, bins=50, density=False, range=None):
+    import polars as pl
+
+    rows = compute(
+        "histogram",
+        values,
+        () if range is None else range,
+        param=_positive(bins, "bins"),
+        rate=int(density) * 2,
+    )
+    schema = dict(
+        bin_start=pl.Float64,
+        bin_end=pl.Float64,
+        bin_center=pl.Float64,
+        count=pl.UInt32,
+        frequency=pl.Float64,
+    )
+    if density:
+        schema["density"] = pl.Float64
+    return pl.DataFrame(rows, schema=schema, orient="row", strict=False)
+
+
+def _invoke(name, x, y=(), *args, **opts):
+    if __package__ and name == "trades_to_returns" and hasattr(x, "iter_rows"):
+        from ._trades import trades_to_returns
+
+        if not isinstance(y, tuple):
+            opts["prices"] = y
+        return trades_to_returns(x, **opts)
+    import math
+
+    if name == "annualize" and isinstance(y, (int, float)):
+        year = args[0] if args else opts.pop("days_per_year", 365.25)
+        if not (year > 0 and y > 0):
+            raise ValueError("days and days_per_year must be positive")
+        return compute(name, x, param=y, periods=year)
+    if name in ("simple_dietz", "modified_dietz") and isinstance(x, (float, int)):
+        flows = args[0] if args else opts.pop("flows")
+        if not math.isfinite(x):
+            raise ValueError("start_value must be finite")
+        if not math.isfinite(y):
+            raise ValueError("end_value must be finite")
+        if not all(math.isfinite(v) for v in flows):
+            raise ValueError("flows must be finite")
+        days, period = [], 1
+        if name == "modified_dietz":
+            days = args[1] if len(args) > 1 else opts.pop("flow_days")
+            period = args[2] if len(args) > 2 else opts.pop("period_days")
+            if len(days) != len(flows):
+                raise ValueError("flows and flow_days differ in length")
+            if not math.isfinite(period) or period <= 0:
+                raise ValueError("period_days must be positive")
+            if not all(0 <= d <= period for d in days):
+                raise ValueError("flow_days must lie within the period")
+        return compute(name, flows, days, param=x, rate=y, periods=period)
+    if name == "twr":
+        y = opts.pop("transfers", y)
+        if y is None:
+            y = ()
+        if len(y) and len(y) != len(x):
+            raise ValueError("transfers length mismatch")
+        if any(v is not None and math.isinf(v) for v in y):
+            raise ValueError("transfers must be finite or missing")
+    if (
+        name == "mwr"
+        and not (isinstance(y, list) and all(isinstance(d, (float, int)) for d in y))
+        and not any(k in opts for k in ("param", "rate", "periods"))
+    ):
+        from datetime import date, datetime
+
+        y = opts.pop("dates", y)
+        if len(y) != len(x):
+            raise ValueError("dates length mismatch")
+        if not all(math.isfinite(v) for v in x):
+            raise ValueError("amounts must be finite")
+        if not all(isinstance(d, date) for d in y):
+            raise TypeError("dates must be date or datetime values")
+        y = [
+            (d - datetime(1970, 1, 1, tzinfo=d.tzinfo)).total_seconds() / 86400
+            if isinstance(d, datetime)
+            else (d - date(1970, 1, 1)).days
+            for d in y
+        ]
+    if name == "oos_aggregate" and (
+        y is None or not len(x) or len(y) != 2 * len(x) or args or opts
+    ):
+        returns = opts.pop("window_returns", y)
+        drawdowns = args[0] if args else opts.pop("window_max_dd", None)
+        if len(args) > 1 or opts:
+            raise TypeError("unexpected aggregate options")
+        values = compute(name, x)
+        if returns is not None and len(returns):
+            values[6:8] = compute(name, returns)[:2]
+        if drawdowns is not None and len(drawdowns):
+            values[8] = compute(name, drawdowns)[2]
+        return dict(
+            zip(
+                "sharpe_p10 sharpe_p50 sharpe_p90 sharpe_iqr sharpe_stripped consistency return_p10 return_p50 max_dd_p90".split(),
+                values,
+            )
+        )
+    if name == "walk_forward_decay":
+        if len(x) != len(y):
+            raise ValueError("series lengths must match")
+        clean = lambda data: [
+            v if v is not None and math.isfinite(v) else math.nan for v in data
+        ]
+        return dict(
+            zip(
+                "mean_decay median_decay pct_negative slope r_squared".split(),
+                compute(name, clean(x), clean(y)),
+            )
+        )
+    if name == "worst_periods" and not isinstance(y, (list, tuple)):
+        opts["window"] = y
+        if args:
+            opts["k"] = args[0]
+        y = ()
+    elif args:
+        raise TypeError(f"unexpected positional arguments to {name}")
+    structured = type(x).__module__.startswith("polars")
+    if name in ("downside_correlation", "upside_correlation") and "threshold" in opts:
+        opts["param"] = opts.pop("threshold")
+    if structured and name == "worst_periods":
+        import polars as pl
+
+        w = _positive(opts.pop("window", 21), "window")
+        k = _positive(opts.pop("k", 5), "k")
+        rows = compute(name, x, param=w, periods=k)
+        return pl.DataFrame(
+            rows,
+            schema=dict(start=pl.Int64, end=pl.Int64, **{"return": pl.Float64}),
+            orient="row",
+            strict=False,
+        )
+    if structured and name == "drawdown_details":
+        import polars as pl
+
+        rows = compute(name, x, param=opts.pop("top_n", None) or 0)
+        dates = opts.pop("dates", None)
+        schema = {
+            k: pl.Int64
+            for k in "start valley end depth length time_to_valley recovery".split()
+        }
+        schema["depth"] = pl.Float64
+        if dates is not None:
+            for k in ("start", "valley", "end"):
+                schema[k] = dates.dtype
+        for row in rows:
+            for i, v in enumerate(row):
+                if i != 3:
+                    row[i] = (
+                        None
+                        if v != v
+                        else dates[int(v)]
+                        if dates is not None and i < 3
+                        else int(v)
+                    )
+        return pl.DataFrame(rows, schema=schema, orient="row")
+    if structured and name in ("period_stats", "trailing_returns"):
+        dates = opts.pop("dates", y)
+        as_of = opts.pop("as_of", None)
+        if len(x) != len(dates):
+            raise ValueError("returns and dates length mismatch")
+        pairs = sorted(
+            (
+                (d, v)
+                for d, v in zip(dates, x)
+                if d is not None and (as_of is None or d <= as_of)
+            ),
+            key=lambda pair: pair[0],
+        )
+        days, values = zip(*pairs) if pairs else ([], [])
+        keys = (
+            "mtd ytd m3 m6 y1 y3 y5 y10"
+            if name == "trailing_returns"
+            else "expected_month expected_year best_month worst_month best_year worst_year avg_up_month avg_down_month month_win_rate quarter_win_rate year_win_rate month_skew month_kurtosis"
+        )
+        return dict(
+            zip(
+                keys.split(),
+                (math.nan if math.isnan(v) else v for v in compute(name, values, days)),
+            )
+        )
+    if structured and name in (
+        "monthly_returns",
+        "yearly_returns",
+        "weekly_returns",
+        "quarterly_returns",
+    ):
+        import polars as pl
+
+        dates = opts.pop("dates", y)
+        if len(dates):
+            if len(dates) != len(x):
+                raise ValueError("date and return lengths must match")
+            pairs = sorted(
+                ((d, v) for d, v in zip(dates, x) if d is not None),
+                key=lambda pair: pair[0],
+            )
+            dates, x = zip(*pairs) if pairs else ([], [])
+        rows = compute(name, x, dates, param=int(not opts.pop("compounded", True)))
+        period = name.split("_")[0].removesuffix("ly")
+        schema = {"year": pl.Int64}
+        if period == "year":
+            rows = [[a, c] for a, b, c in rows]
+        else:
+            schema[period] = pl.Int64
+        schema["return"] = pl.Float64
+        return pl.DataFrame(rows, schema=schema, orient="row", strict=False)
+    if name == "summary_stats" and not isinstance(y, list):
+        return _summary(x, **opts)
+    if name == "histogram" and not isinstance(y, list):
+        return _histogram(x, **opts)
+    if name == "drawdown_distribution" and "param" not in opts:
+        depth = opts.pop("min_depth", 0)
+        if not 0 <= depth <= 1:
+            raise ValueError("min_depth must be between 0 and 1")
+        opts["param"] = depth
+    if structured and name == "drawdown_stats":
+        return dict(
+            zip(
+                "max_dd max_dd_days longest_dd_days avg_dd avg_dd_days current_dd current_dd_days episodes time_underwater avg_underwater".split(),
+                compute(name, x),
+            )
+        )
+
     op = operations[name][0]
+    if op in (50, 51, 167, 168, 212, 213):
+        if isinstance(y, (float, int)):
+            opts["param"], y = y, ()
+        if "confidence" in opts:
+            opts["param"] = opts.pop("confidence")
+        if opts.pop("method", None) == "historical":
+            name = "historical_var" if op == 50 else "historical_cvar"
+    if op == 130 and isinstance(y, (float, int)):
+        opts["param"], y = y, ()
+    if op in (52, 142) and "lags" in opts:
+        lags = opts.pop("lags")
+        if lags is not None:
+            opts["param"] = lags
+    if op in (144, 146):
+        opts["param"] = opts.pop(
+            "benchmark_sr" if op == 144 else "target_sr", opts.get("param", 0)
+        )
+        if "confidence" in opts:
+            opts["rate"] = opts.pop("confidence")
+    if op == 145 and structured:
+        if "var_sharpe" not in opts:
+            raise TypeError("var_sharpe is required")
+        opts["param"] = opts.pop("n_trials")
+        opts["rate"] = opts.pop("var_sharpe")
+    if structured and 90 <= op <= 99 and "param" not in opts:
+        opts["param"] = _config.rolling_window
+    if structured and op == 65:
+        import polars as pl
+
+        rf = opts.pop("risk_free_rate", y)
+        if isinstance(rf, tuple) and not rf:
+            rf = _config.risk_free_rate
+        if isinstance(rf, (float, int)):
+            opts["rate"] = rf
+            y = ()
+        elif isinstance(rf, pl.Series):
+            if len(rf) != len(x):
+                raise MetricsError("rate series length mismatch")
+            if len(rf) and not rf.cast(pl.Float64).fill_nan(None).drop_nulls().len():
+                raise MetricsError("missing risk-free series")
+            y = rf.cast(pl.Float64)
+        else:
+            raise TypeError("expected a scalar or Polars Series")
+    if (
+        structured
+        and "risk_free_rate" in opts
+        and not isinstance(opts["risk_free_rate"], (float, int, type(None)))
+    ):
+        if op not in (4, 5, 20, 91, 92):
+            raise TypeError("subtract the rate with excess_returns first")
+        x = _invoke("excess_returns", x, opts.pop("risk_free_rate"))
+        opts["rate"] = 0
+    if op == 52 and not len(x):
+        return 0.0
+    if __package__ and 222 <= op <= 224 and not isinstance(y, list):
+        from ._simulation import multiple
+
+        return multiple(name, x, **opts)
+    if __package__ and op == 237 and structured:
+        from ._simulation import calibration
+
+        return calibration(x, **opts)
+    if (
+        190 <= op <= 194
+        and __package__
+        and (structured or opts or op in (192, 193) or not isinstance(y, list))
+        and not any(k in opts for k in ("param", "periods", "rate"))
+    ):
+        from ._simulation import simulate
+
+        return simulate(name, x, y, **opts)
     if op in (191, 192, 193, 194, 222, 223, 224, 237):
         for key in ("n_resamples", "n_permutations", "n_sims"):
             if key in opts:
@@ -1017,25 +1361,41 @@ def _invoke(name, x, y=(), **opts):
         opts["param"] = opts.pop("rolling_period")
     if "dates" in opts:
         y = opts.pop("dates")
-    if op == 214 and isinstance(x, int):
-        test = opts.pop("test")
-        x = [
-            x,
-            opts.pop("train"),
-            test,
-            opts.pop("step", None) or test,
-            opts.pop("embargo", 0),
-            int(opts.pop("mode", "rolling") == "expanding"),
-        ]
-    if op == 215 and isinstance(x, int):
-        n = x
+    if op in (214, 215) and not isinstance(x, (tuple, list)):
+        import numbers
+
+        def count(key, v, minimum=0):
+            if (
+                isinstance(v, bool)
+                or not isinstance(v, numbers.Integral)
+                or v < minimum
+            ):
+                raise ValueError(f"{key} must be an integer >= {minimum}")
+            return int(v)
+
+        n = count("n", x)
+        embargo = count("embargo", opts.pop("embargo", 0))
+        if op == 214:
+            test = count("test", opts.pop("test"), 1)
+            step = opts.pop("step", None)
+            mode = opts.pop("mode", "rolling")
+            if mode not in ("rolling", "expanding"):
+                raise ValueError("unknown mode")
+            spec = [
+                n,
+                count("train", opts.pop("train"), 1),
+                test,
+                count("step", test if step is None else step, 1),
+                embargo,
+                int(mode == "expanding"),
+            ]
+            return [tuple(row) for row in compute(name, spec, **opts)]
+        import numpy as np
+
         rows = compute(
-            name, [n, opts.pop("n_splits", y), opts.pop("embargo", 0)], **opts
+            name, [n, count("n_splits", opts.pop("n_splits", y), 2), embargo], **opts
         )
-        return [
-            (list(range(left)) + list(range(right, n)), list(range(a, b)))
-            for left, right, a, b in rows
-        ]
+        return [(np.r_[0:left, right:n], np.arange(a, b)) for left, right, a, b in rows]
     if op == 237 and "train" in opts:
         test = opts.pop("test")
         y = [
@@ -1047,6 +1407,14 @@ def _invoke(name, x, y=(), **opts):
         ]
     paths = opts.pop("return_paths", False) if op == 194 else False
     result = compute(name, x, y, **opts)
+    if structured and op in (143, 180):
+        return tuple(result)
+    if op == 144 and structured:
+        return PSRResult(*result)
+    if structured and (60 <= op <= 66 or 90 <= op <= 99):
+        import polars as pl
+
+        return pl.Series(x.name, result, dtype=pl.Float64).fill_nan(None)
     if op in _results:
         return _results[op](*result)
     if op == 224:
@@ -1145,3 +1513,103 @@ for _alias, _op in dict(
     win_loss_ratio="payoff_ratio",
 ).items():
     setattr(stats, _alias, partial(compute, _op))
+
+
+indicators._MDD_BLOCK_FLOATS = 1 << 18
+
+
+def _indicator(
+    name,
+    prices,
+    period=None,
+    *,
+    seed=None,
+    method="wilder",
+    adjust=False,
+    percent=False,
+    annualize=False,
+    periods_per_year=252,
+):
+    """Translate host types and options. Blood cleans prices and computes the series."""
+    import numbers
+
+    def positive(v, label):
+        if isinstance(v, bool) or not isinstance(v, numbers.Integral) or v < 1:
+            raise ValueError(f"{label} must be a positive integer")
+        return int(v)
+
+    all_time = name == "current_drawdown" and period is None
+    w = 1 if name == "current_price" or all_time else positive(period, "period")
+    periods = positive(periods_per_year, "periods_per_year")
+    mode = int(percent) + 2 * int(annualize or all_time)
+    if name == "ema":
+        if seed not in (None, "first", "sma") or (seed == "sma" and adjust):
+            raise ValueError("invalid EMA seed or adjust")
+        mode = 2 if seed == "sma" else int(adjust)
+    if name == "rsi":
+        if method != "wilder":
+            raise ValueError("only wilder RSI is supported")
+        if seed not in (None, "zero", "first_change", "sma"):
+            raise ValueError("invalid RSI seed")
+        mode = {None: 0, "zero": 0, "first_change": 1, "sma": 2}[seed]
+    if name == "trend_clarity" and w < 3:
+        raise ValueError("period must be at least 3")
+
+    def run(values):
+        if not len(values):
+            return []
+        clean = compute("current_price", values, rate=1)
+        if name == "current_price":
+            return clean
+        if name == "window_max_drawdown" and len(clean) > indicators._MDD_BLOCK_FLOATS:
+            # Carry the preceding window across each chunk boundary.
+            rows = max(1, indicators._MDD_BLOCK_FLOATS)
+            output = []
+            for start in range(0, len(clean), rows):
+                left = max(0, start - w + 1)
+                block = compute(name, clean[left : start + rows], param=w, rate=mode)
+                output.extend(block[start - left :])
+            return output
+        return compute(name, clean, param=w, periods=periods, rate=mode)
+
+    if type(prices).__module__.startswith("numpy"):
+        return run(prices)
+    import polars as pl
+
+    def apply(s):
+        if not (s.dtype.is_numeric() or s.dtype == pl.Null):
+            raise TypeError("prices must be numeric")
+        return pl.Series(s.name, run(s.cast(pl.Float64)), dtype=pl.Float64).fill_nan(
+            None
+        )
+
+    if isinstance(prices, pl.Expr):
+        return prices.map_batches(apply, return_dtype=pl.Float64)
+    if isinstance(prices, pl.Series):
+        return apply(prices)
+    raise TypeError("expected a Polars Series or Expr")
+
+
+for _name in (
+    "current_price",
+    "sma",
+    "ema",
+    "rsi",
+    "cumulative_return",
+    "current_drawdown",
+    "std_dev_return",
+    "moving_average_return",
+    "trend_clarity",
+    "window_max_drawdown",
+):
+    setattr(indicators, _name, partial(_indicator, _name))
+indicators.max_drawdown = indicators.window_max_drawdown
+try:
+    import polars as _pl
+except ImportError:
+    pass
+else:
+    if not hasattr(_pl.Expr, "metrics"):
+        _pl.api.register_expr_namespace("metrics")(MetricsNamespace)
+    if not hasattr(_pl.Expr, "ind"):
+        _pl.api.register_expr_namespace("ind")(IndicatorsNamespace)
