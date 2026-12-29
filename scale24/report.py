@@ -1,11 +1,14 @@
 """Regenerate the report, machine-readable summaries and offline chart from raw records."""
 
 import csv
+import sys
 import json
 import statistics as st
 from pathlib import Path
 
-root = Path(__file__).resolve().parent
+source = Path(__file__).resolve().parent
+hybrid = "--hybrid" in sys.argv
+root = source.parent / "hybrid" if hybrid else source
 
 
 def load(f):
@@ -16,7 +19,7 @@ def lines(f):
     return [json.loads(l) for l in (root / f).read_text().splitlines()]
 
 
-names = load("metrics.json")
+names = json.loads((source / "metrics.json").read_text())
 env = load("environment.json")
 values = load("values.json")
 labels = [k for k in env["inputs"] if k != "stress"]
@@ -114,10 +117,14 @@ with (root / "comparisons.csv").open("w") as f:
                 w.writerow([l, m, k, *ms, a / b, c / d, a / d, a / c])
 # Pair the two Blood builds on the same metric and timing boundary.
 # Keep charts useful on a new host even if the archived build was run elsewhere.
-baseline_env = load("baseline/environment.json")
-if env["inputs"] == baseline_env["inputs"] and all(
-    env[k] == baseline_env[k]
-    for k in ("cpu", "os", "model", "node", "python", "numpy", "polars")
+baseline_env = None if hybrid else load("baseline/environment.json")
+if (
+    not hybrid
+    and env["inputs"] == baseline_env["inputs"]
+    and all(
+        env[k] == baseline_env[k]
+        for k in ("cpu", "os", "model", "node", "python", "numpy", "polars")
+    )
 ):
     original = {
         (b["label"], b["target"]): b
@@ -135,13 +142,26 @@ if env["inputs"] == baseline_env["inputs"] and all(
                 old = st.median(r[idx] for r in original[l, t]["ns"])
                 values_ms.extend([old / 1e6, stats[l, mode, k, t] / 1e6])
             chart["change"][k][label(l)] = values_ms
+template = (source / "template.html").read_text()
+if hybrid:
+    assert env["suite"] == "hybrid"
+    titles = ["Python/Polars", "Hybrid Python", "TypeScript", "Hybrid TS"]
+    template = (
+        template.replace("Native Blood", "Hybrid Python")
+        .replace("Blood WASM", "Hybrid TS")
+        .replace("24 metrics · median", "Public APIs · median")
+        .replace(
+            "Inputs already in target memory.",
+            "Prepared Polars Series or JS array. Includes internal conversions.",
+        )
+    )
 (root / "charts.html").write_text(
-    (root / "template.html")
-    .read_text()
-    .replace("/*DATA*/", json.dumps(chart, separators=(",", ":")))
+    template.replace("/*DATA*/", json.dumps(chart, separators=(",", ":")))
 )
 report = [
-    "# NanuQuant across 24 metrics",
+    "# Hybrid packages across 24 metrics"
+    if hybrid
+    else "# NanuQuant across 24 metrics",
     "",
     "The primary comparison runs all 24 metrics on one series and prepares the input once. Measurements use one core on the same host. [Method and limitations](README.md) · [Before and after](CHANGES.md) · [Interactive chart](charts.html) · [All comparisons](comparisons.csv) · [Raw samples](samples.jsonl)",
     "",
@@ -231,6 +251,42 @@ for t, title in zip(targets, titles):
     share = st.median((r[19] + r[20]) / r[25] for r in b["ns"])
     report.append(
         f"| {title} | {lo:,.1f} | {med:,.1f} | {hi:,.1f} | {b['rss_kib'] / 1024:.1f} | {share:.1%} |"
+    )
+if hybrid:
+    controls = lines("control.jsonl")
+    assert len(controls) == 12
+    report.extend(
+        [
+            "",
+            "## Integration control",
+            "",
+            "Median milliseconds for 24 calls on prepared inputs. Public uses the hybrid package. Buffer uses the standalone binding with a typed buffer. Resident calls the kernel on data already in target memory. These are separate runs. [Control samples](control.jsonl)",
+            "",
+            "| Returns | Target | Public | Buffer | Resident | Public / resident |",
+            "|---|---|---:|---:|---:|---:|",
+        ]
+    )
+    for dataset, count in [("10000", 50), ("1000000", 7)]:
+        for target, title in [("native", "Native"), ("wasm", "WASM")]:
+            paths = {}
+            for b in controls:
+                if b["label"] != dataset or b["target"] != target:
+                    continue
+                assert len(b["ns"]) == count
+                assert all(
+                    len(r) == 26 and sum(r[:24]) <= r[24] <= r[25] for r in b["ns"]
+                )
+                paths[b["path"]] = st.median(r[24] for r in b["ns"]) / 1e6
+            public, buffer, resident = (
+                paths[k] for k in ("public", "buffer", "resident")
+            )
+            report.append(
+                f"| {label(dataset)} | {title} | {public:.3f} | {buffer:.3f} | {resident:.3f} | {public / resident:.2f}× |"
+            )
+    report[2] = report[2].replace(" · [Before and after](CHANGES.md)", "")
+    report.insert(
+        3,
+        "\nNative means the installed hybrid Python wheel. WASM means the installed hybrid npm package running in Node. All calls use public APIs including guard checks, conversions and fallbacks.",
     )
 (root / "RESULTS.md").write_text("\n".join(report) + "\n")
 print("Validated", len(rows), "summary rows and", len(raw), "worker runs")

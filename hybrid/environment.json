@@ -1,0 +1,56 @@
+{
+  "cpu": 2,
+  "model": "13th Gen Intel(R) Core(TM) i9-13900HK",
+  "os": "Linux-6.12.118+deb13-amd64-x86_64-with-glibc2.41",
+  "python": "3.12.16 (main, Dec  1 2026, 15:53:36) [Clang 23.1.3 ]",
+  "node": "v26.14.0",
+  "polars": "1.37.1",
+  "numpy": "2.4.1",
+  "commits": {
+    "py": "dfafe08484468897f10c1bc613d7686d67aed42e",
+    "ts": "e840385a48a212bd727a957432acede842069764"
+  },
+  "hashes": {
+    "dist/libnanuquant.so": "7d1e1c1ce167f9fdaa4b229cae82d3819551f8ab206e06fd878c38a3734d6277",
+    "dist/nanuquant.wasm": "36fde4791c1536faeee56cce9b50067e7e5eafd8082b16afe112fee4b4af2c43",
+    ".work/ts/dist/index.mjs": "a94a4c4e5e241f2d62aa7a1b8da80f41bbf230be65217b8adbb1c4839dc033c6",
+    "dist/compat/nanuquant-0.17.0+blood.2-py3-none-linux_x86_64.whl": "b5105c62677416b5ee268bc487344c95f377b289e0ca95e93d5a75229c8620f2",
+    "dist/compat/nanuquant-ts-3.2.0-blood.2.tgz": "6efd8c0769a642b904018fdce02e283597a10449a05272c7a326047f908c18cb",
+    ".work/release-check/node_modules/nanuquant-ts/dist/index.mjs": "3f1c22b8579fa4508f7d967b8fa07376b771abb6e78b1edb88900a8676c47137"
+  },
+  "inputs": {
+    "1000": {
+      "n": 1000,
+      "sha256": "cc9f9482b1417367df99bb77b3413a6e44d4f8d49ecd7b1aa6ebdd2acbb8dff7"
+    },
+    "5000": {
+      "n": 5000,
+      "sha256": "9830f57a6bcbfdf76d5dab506071bb880027614982455bc565c039f8f60ef55d"
+    },
+    "SPY": {
+      "n": 8298,
+      "sha256": "cdc5fb729eecab8a05fea6a13060e89c4bb74a9aa5a21aaaab540ca9bc7795ee"
+    },
+    "10000": {
+      "n": 10000,
+      "sha256": "bdf154334c56b1ee9b76634e4086b30052eca456fc67845820ac44f481c4583e"
+    },
+    "100000": {
+      "n": 100000,
+      "sha256": "bfaed7c99786f50d29f36887edce0208259c7d44e4887e770bf714ce71b71b9a"
+    },
+    "1000000": {
+      "n": 1000000,
+      "sha256": "19448f62b6ab14c713f210f0b7c7958c55fba387063a05780f8eeff29eea0aad"
+    },
+    "10000000": {
+      "n": 10000000,
+      "sha256": "90e89255dacbe3e31cfc33c0aa494ba6077b10d1a90cf7a173dbdd769a567a90"
+    },
+    "stress": {
+      "n": 10000000,
+      "sha256": "53f38d326322b839d756d1f02a2a76a8ce7e2a457757db44fb8c142db3bd7c5f"
+    }
+  },
+  "suite": "hybrid"
+}

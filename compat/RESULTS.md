@@ -2,7 +2,7 @@
 
 The hybrid candidates are nanuquant 0.17.0+blood.2 and nanuquant-ts 3.2.0-blood.2. They keep the pinned API layer and enable Blood for eligible calls across all 24 benchmark metrics. Unsupported operations retain their original implementation. No consumer or registry was changed.
 
-Use these candidates for a staged consumer trial. Keep individual Python Sharpe calls on Polars with `NANUQUANT_BLOOD_SHARPE=0` when latency matters. The earlier candidate measured a slowdown there. The strongest existing use cases are rolling price drawdown on Linux and eligible plateau sweeps in WASM. The standalone kernel timings do not measure the validation and conversion costs of these packages.
+See the [installed package benchmark](../hybrid/RESULTS.md) before a staged consumer trial. Keep individual Python Sharpe calls on Polars with `NANUQUANT_BLOOD_SHARPE=0` when latency matters. The earlier candidate measured a slowdown there. The strongest existing use cases are rolling price drawdown on Linux and eligible plateau sweeps in WASM. The standalone kernel timings do not measure the validation and conversion costs of these packages.
 
 ## Reproduce from the repository root
 

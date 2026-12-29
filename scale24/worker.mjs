@@ -7,8 +7,8 @@ const a = new Float64Array(buf.buffer, buf.byteOffset, buf.byteLength / 8),
   n = a.length;
 let call,
   prepare = () => {};
-if (target === "ts") {
-  const api = await import("../.work/ts/dist/index.mjs");
+if (target === "ts" || process.env.NQ_HYBRID) {
+  const api = await import(target === "ts" ? "../.work/ts/dist/index.mjs" : "../.work/release-check/node_modules/nanuquant-ts/dist/index.mjs");
   const funcs = names.map(
     (k) =>
       api[

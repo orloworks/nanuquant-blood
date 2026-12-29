@@ -14,10 +14,10 @@ cpu = min(os.sched_getaffinity(0))
 os.sched_setaffinity(0, {cpu})
 import numpy as np, polars as pl
 
-out = Path("scale24")
+out = Path("hybrid" if os.getenv("NQ_HYBRID") else "scale24")
 work = Path(".work/scale24")
 work.mkdir(exist_ok=True)
-metrics = json.loads((out / "metrics.json").read_text())
+metrics = json.loads(Path("scale24/metrics.json").read_text())
 targets = ["py", "native", "ts", "wasm"]
 labels = ["1000", "5000", "SPY", "10000", "100000", "1000000", "10000000"]
 
@@ -76,6 +76,14 @@ if "--time" not in sys.argv:
         },
         inputs={},
     )
+    if os.getenv("NQ_HYBRID"):
+        meta["suite"] = "hybrid"
+        for f in [
+            "dist/compat/nanuquant-0.17.0+blood.2-py3-none-linux_x86_64.whl",
+            "dist/compat/nanuquant-ts-3.2.0-blood.2.tgz",
+            ".work/release-check/node_modules/nanuquant-ts/dist/index.mjs",
+        ]:
+            meta["hashes"][f] = digest(f)
     for l in labels + ["stress"]:
         if l == "SPY":
             a = pl.read_parquet(".work/py/tests/.data_cache/SPY_max.parquet")[
@@ -103,6 +111,10 @@ if "--time" not in sys.argv:
                 parity[l][t + "_" + m] = vals
                 print(l, t, m, check(vals, parity[l]["py_ready"]), flush=True)
                 (out / "values.json").write_text(json.dumps(parity, indent=1) + "\n")
+    for key, vals in parity["stress"].items():
+        bad = check(vals, parity["stress"]["py_ready"])
+        if bad:
+            raise ValueError(("stress", key, bad))
     sys.exit()
 parity = json.loads((out / "values.json").read_text())
 meta = json.loads((out / "environment.json").read_text())

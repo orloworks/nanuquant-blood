@@ -1,3 +1,4 @@
+import os
 import ctypes as c, json, sys, time, resource
 from pathlib import Path
 import numpy as np
@@ -6,9 +7,15 @@ target, label, mode, warm, reps = sys.argv[1:6]
 names = json.loads(Path("scale24/metrics.json").read_text())
 a = np.fromfile(".work/scale24/" + label + ".bin", dtype="<f8")
 n = len(a)
-if target == "py":
+if target == "py" or os.getenv("NQ_HYBRID"):
+    if os.getenv("NQ_HYBRID") and target == "py":
+        sys.path.insert(0, str(Path(".work/py").resolve()))
     import polars as pl, nanuquant as nq
 
+    if os.getenv("NQ_HYBRID"):
+        assert ("site-packages" in Path(nq.__file__).parts) == (target == "native")
+        if target == "native":
+            assert nq.__version__ == "0.17.0+blood.2"
     funcs = [getattr(nq, k) for k in names]
     opts = [
         {"periods_per_year": 252}
@@ -70,7 +77,7 @@ def run():
     times = []
     values = []
     outer = time.perf_counter_ns()
-    if mode == "ready" and target == "py":
+    if mode == "ready" and (target == "py" or os.getenv("NQ_HYBRID")):
         x = prepare()
     start = time.perf_counter_ns()
     for i in range(24):

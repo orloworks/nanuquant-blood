@@ -4,7 +4,7 @@ import os, sys, json, subprocess
 from pathlib import Path
 
 os.chdir(Path(__file__).resolve().parents[1])
-root = Path("scale24")
+root = Path("hybrid" if os.getenv("NQ_HYBRID") else "scale24")
 cpu = json.loads((root / "environment.json").read_text())["cpu"]
 os.sched_setaffinity(0, {cpu})
 for k in (
