@@ -15,7 +15,7 @@ if target == "py" or os.getenv("NQ_HYBRID"):
     if os.getenv("NQ_HYBRID"):
         assert ("site-packages" in Path(nq.__file__).parts) == (target == "native")
         if target == "native":
-            assert nq.__version__ == "0.17.0+blood.2"
+            assert nq.__version__ == "0.17.0+blood.3"
     funcs = [getattr(nq, k) for k in names]
     opts = [
         {"periods_per_year": 252}

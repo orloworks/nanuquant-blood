@@ -79,8 +79,8 @@ if "--time" not in sys.argv:
     if os.getenv("NQ_HYBRID"):
         meta["suite"] = "hybrid"
         for f in [
-            "dist/compat/nanuquant-0.17.0+blood.2-py3-none-linux_x86_64.whl",
-            "dist/compat/nanuquant-ts-3.2.0-blood.2.tgz",
+            "dist/compat/nanuquant-0.17.0+blood.3-py3-none-linux_x86_64.whl",
+            "dist/compat/nanuquant-ts-3.2.0-blood.3.tgz",
             ".work/release-check/node_modules/nanuquant-ts/dist/index.mjs",
         ]:
             meta["hashes"][f] = digest(f)

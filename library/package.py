@@ -117,6 +117,7 @@ export interface NanuQuant {
   Xoshiro128: new (seed:bigint)=>{readonly state:number[];next():number;nextInt(bound:number):number;nextDouble():number;shuffle<T>(items:T[]):void}
   ema(x:number[], period:number, options?:{seed?:"first"|"sma";adjust?:boolean}):number[]
   rsi(x:number[], period:number, options?:{seed?:"zero"|"first_change"|"sma";method?:"wilder"}):number[]
+  packedReport(x: number[] | Float64Array):Float64Array | undefined
   batchMetrics(x: ArrayLike<number | null>,width?:number):Float64Array
   MetricsConfig:typeof MetricsConfig
   EmptySeriesError:typeof EmptySeriesError

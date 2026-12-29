@@ -14,7 +14,7 @@ import polars as pl
 from nanuquant import _blood, indicators
 
 assert "site-packages" in Path(nq.__file__).parts
-assert nq.__version__ == "0.17.0+blood.2"
+assert nq.__version__ == "0.17.0+blood.3"
 prices = pl.Series("close", [100.0, 90.0, 110.0, 88.0])
 with patch.object(_blood, "compute", wraps=_blood.compute) as compute:
     assert abs(nq.sharpe(pl.Series([0.01, 0.0, -0.01]))) < 1e-12
@@ -49,7 +49,9 @@ def surface(path):
     return subprocess.check_output([sys.executable, "-I", "-c", path + snapshot])
 
 
-assert surface("") == surface("import sys; sys.path.insert(0,'.work/py')\n")
+candidate = json.loads(surface(""))
+assert candidate.pop("report24")
+assert candidate == json.loads(surface("import sys; sys.path.insert(0,'.work/py')\n"))
 names = json.loads(Path("scale24/metrics.json").read_text())
 values = json.loads(Path("scale24/values.json").read_text())["10000"]["py_ready"]
 x = pl.Series(np.random.default_rng(42).normal(0.0004, 0.015, 10000))
@@ -71,11 +73,11 @@ with patch.object(_blood, "compute", wraps=_blood.compute) as compute:
             ), name
     compute.assert_not_called()
 print(
-    len(nq.__all__),
+    len(candidate),
     "public names and signatures matched, 24 native metrics and rollback passed",
 )
 
-for values in (
+for edge in (
     [0.01],
     [0.0, 0.0],
     [-0.1, 0.1],
@@ -83,7 +85,7 @@ for values in (
     [0.01, 0.01],
     [0.01, -0.01, 0.0, 0.02, -0.05],
 ):
-    series = pl.Series(values)
+    series = pl.Series(edge)
     for name in names:
         fn = getattr(nq, name)
         with patch.dict(os.environ, NANUQUANT_BLOOD="0"):
@@ -109,3 +111,51 @@ with patch("ctypes.CDLL", side_effect=OSError("unsupported host")) as loader:
     ],
     check=True,
 )
+
+# One native invocation, borrowed read-only storage and no stale results.
+fn = _blood._lib.nq_report24
+with patch.object(_blood._lib, "nq_report24", wraps=fn) as invoke:
+    fn.argtypes = [_blood._array, _blood.c.c_size_t, _blood._array, _blood.c.c_size_t]
+    with patch.object(_blood, "compute", side_effect=AssertionError("scalar dispatch")):
+        result = nq.report24(x)
+        invoke.assert_called_once()
+        assert (
+            _blood.c.addressof(invoke.call_args.args[0].contents)
+            == x.to_numpy().ctypes.data
+        )
+        assert list(result) == names
+        np.testing.assert_allclose(list(result.values()), values, rtol=1e-9, atol=1e-12)
+for n in [4, 5, 17, 127, 128, 129, 1024]:
+    a = np.random.default_rng(n).normal(0, 0.01, n)
+    a[::4] = 0
+    for data in [a, a[::-1], np.zeros(n), np.abs(a), -np.abs(a)]:
+        series = pl.Series(data)
+        with patch.dict(os.environ, NANUQUANT_BLOOD="0"):
+            expected = [getattr(nq, name)(series) for name in names]
+        np.testing.assert_allclose(
+            list(nq.report24(data).values()),
+            expected,
+            rtol=1e-9,
+            atol=1e-12,
+            equal_nan=True,
+        )
+print("Fused native report and fallback checks passed")
+
+# Retaining scratch space must never retain results from a prior input.
+mutable = np.array([0.03, -0.015, 0.01, -0.01, 0.005])
+first = nq.report24(mutable)
+mutable[0] = 0.07
+second = nq.report24(mutable)
+assert first["best"] == 0.03 and second["best"] == 0.07
+with patch.dict(os.environ, NANUQUANT_BLOOD="0"):
+    reference = nq.report24(mutable)
+np.testing.assert_allclose(
+    list(second.values()), list(reference.values()), rtol=1e-9, atol=1e-12
+)
+with patch.object(
+    _blood._lib, "nq_report24", side_effect=AssertionError("unexpected fusion")
+):
+    with patch.dict(os.environ, NANUQUANT_BLOOD_SHARPE="0"):
+        nq.report24(mutable)
+    missing = pl.Series([0.03, None, -0.015, 0.01, -0.01])
+    assert nq.report24(missing)["best"] == 0.03

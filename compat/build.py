@@ -66,7 +66,7 @@ def build_python():
     ]:
         shutil.copy(dist / item, binding)
     project = dst / "pyproject.toml"
-    replace(project, 'dynamic = ["version"]', 'version = "0.17.0+blood.2"')
+    replace(project, 'dynamic = ["version"]', 'version = "0.17.0+blood.3"')
     replace(
         project,
         'requires = ["hatchling", "hatch-vcs"]',
@@ -87,8 +87,8 @@ version-file = "nanuquant/_version.py"''',
         """[tool.hatch.build.hooks.custom]""",
     )
     shutil.copy("compat/hatch_build.py", dst)
-    (pkg / "_version.py").write_text("""__version__ = version = '0.17.0+blood.2'
-__version_tuple__ = version_tuple = (0, 17, 0, 'blood.2')
+    (pkg / "_version.py").write_text("""__version__ = version = '0.17.0+blood.3'
+__version_tuple__ = version_tuple = (0, 17, 0, 'blood.3')
 __commit_id__ = commit_id = None
 """)
     install_python(pkg)
@@ -121,7 +121,7 @@ def build_ts():
     manifest = dst / "package.json"
     data = json.loads(manifest.read_text())
     assert data["version"] == "3.2.0"
-    data["version"] += "-blood.2"
+    data["version"] += "-blood.3"
     data["private"] = True
     data["files"].extend(["LICENSE-scipy", "NOTICE-blood"])
     manifest.write_text(json.dumps(data, indent=2))
@@ -138,6 +138,7 @@ function instance() {{
   api ??= createNanuQuant(Uint8Array.from(atob('{encoded}'), c => c.charCodeAt(0)))
   return api
 }}
+export function packedReport(x) {{ return instance().packedReport(x) }}
 export function scalar(name,x,periods,param) {{
   return instance().compute(name,x,[],{{periods,param,rate:0}})
 }}
@@ -157,7 +158,7 @@ export function scores(x, plans) {{
         check=True,
     )
     (src / "adapter.d.ts").write_text(
-        "export function scalar(name:string,x:number[],periods:number,param?:number):number;\nexport function scores(x:number[][], plans:number[][]):number[];\n"
+        "export function packedReport(x:number[]|Float64Array): Float64Array | undefined;\nexport function scalar(name:string,x:number[],periods:number,param?:number):number;\nexport function scores(x:number[][], plans:number[][]):number[];\n"
     )
     plateau = src / "portfolio/plateau.ts"
     replace(

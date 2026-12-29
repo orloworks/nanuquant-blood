@@ -8,41 +8,45 @@ NanuQuant Blood tests whether financial statistics written in [Blood](https://gi
 
 ## What changed for callers?
 
-We timed 24 public metric calls on the same returns, including input preparation once per report. At ten million returns, the hybrid Node package cut median elapsed time by **29%**. The hybrid Python wheel took **9% longer** than Python/Polars.
+The hybrid packages add [report24](docs/report24.md), which computes a full daily report in one Blood call. Existing scalar functions keep their signatures. Use the new function for a report so the metrics share validation, variance, drawdown and quantile work.
 
-| Package | Upstream | Hybrid | Speedup | Peak RSS, upstream → hybrid |
-| --- | ---: | ---: | ---: | ---: |
-| Python with native Blood | 1,935 ms | 2,106 ms | 0.92× | 784 → 360 MiB |
-| TypeScript with Blood WASM | 4,393 ms | 3,111 ms | 1.41× | 1,700 → 1,157 MiB |
+At ten million returns, one report took **213 ms in Python** and **494 ms in Node**, including input preparation. Each speedup compares the report with 24 calls in the original upstream package.
 
-![Hybrid speedup across seven return series](hybrid/speedup.svg)
+| Package | Upstream | Hybrid scalar calls | Hybrid report24 | Speedup | Peak RSS, upstream → report24 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Python with native Blood | 1,730 ms | 1,206 ms | 213 ms | 8.12× | 785 → 274 MiB |
+| TypeScript with Blood WASM | 4,414 ms | 3,124 ms | 494 ms | 8.93× | 1,533 → 621 MiB |
 
-**Python** — Keep Polars as the default for a mixed report. Trial native Blood for skewness, kurtosis, maximum drawdown and Calmar if those dominate a workload. At ten million returns, skewness fell from 552 to 130 ms, while Sharpe rose from 17 to 87 ms. Lower peak memory may be worth the extra time in memory-constrained jobs.
+The largest speedups require switching to `report24`. The hybrid packages also improved the complete set of independent calls at this size, by 1.43× in Python and 1.41× in Node. With a Float64Array supplied directly, the Node report took 245 ms. That timing skips JS array preparation and is a separate comparison.
 
-**TypeScript** — Trial the hybrid package in Node for reports that reuse a single array. Kelly criterion dropped from 460 to 121 ms and Calmar from 262 to 81 ms at ten million returns. Sharpe took longer. Test a representative workload before rolling it out, especially if each metric gets a freshly converted array. With conversion repeated for each call, the ten-million-return gain shrank to 1.07×.
+![report24 speedup across seven return series](hybrid/speedup.svg)
+
+For individual metrics, use the [per-metric results](hybrid/comparisons.csv). At ten million returns, Python Sharpe still took 50.8 ms through the hybrid scalar API against 17.6 ms upstream. In Node, Kelly criterion took 128 ms through the hybrid API against 459 ms upstream. Batch speedups apply to the complete report.
 
 These are warm medians from one Linux host with one logical CPU per worker. The largest case has three timed samples. The benchmark includes six synthetic sizes from 1,000 to ten million returns and an 8,298-return SPY series. The [full results](hybrid/RESULTS.md) include independent-call timings, per-metric comparisons and memory measurements. Browser performance remains unverified.
 
 ## Try it
 
-[Build and install in an isolated environment](docs/quickstart.md). Both examples calculate annualized Sharpe and signed maximum drawdown from daily fractional returns.
+[Build and install in an isolated environment](docs/quickstart.md). Both examples request a full report and read annualized Sharpe and signed maximum drawdown.
 
 ```python
 import nanuquant as nq
 import polars as pl
 
 returns = pl.Series("returns", [0.01, -0.02, 0.015, 0.004])
-print(nq.sharpe(returns), nq.max_drawdown(returns))
+report = nq.report24(returns)
+print(report["sharpe"], report["max_drawdown"])
 ```
 
 ```ts
-import { sharpe, maxDrawdown } from "nanuquant-ts";
+import { report24 } from "nanuquant-ts";
 
 const returns = [0.01, -0.02, 0.015, 0.004];
-console.log(sharpe(returns), maxDrawdown(returns));
+const report = report24(returns);
+console.log(report.sharpe, report.maxDrawdown);
 ```
 
-The [compatibility checks](compat/RESULTS.md) matched 183 Python public names and inspectable signatures, 253 JavaScript exports and both TypeScript declaration files. They observed all 24 benchmark metrics reaching Blood on eligible inputs. The installed Python wheel passed 1,861 upstream tests with one skip. The staged TypeScript source passed 1,856 with five skips. Installed ESM and CommonJS packages also passed dispatch and fallback checks.
+The [compatibility checks](compat/RESULTS.md) matched 183 Python public names and inspectable signatures, 253 JavaScript exports and their TypeScript declarations. Both packages add report24. They observed all 24 benchmark metrics reaching Blood on eligible inputs. The installed Python wheel passed 1,861 upstream tests with one skip. The staged TypeScript source passed 1,856 with five skips. Installed ESM and CommonJS packages also passed dispatch and fallback checks.
 
 ## Reproduce the measurements
 

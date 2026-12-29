@@ -5,7 +5,10 @@ import * as reference from "../ts/dist/index.mjs";
 
 const require = createRequire(import.meta.url);
 const cjs = require("nanuquant-ts");
-assert.deepEqual(Object.keys(candidate).sort(), Object.keys(reference).sort());
+assert.deepEqual(
+  Object.keys(candidate).sort(),
+  [...Object.keys(reference), "report24"].sort(),
+);
 const x = Array.from({ length: 4 }, (_, i) =>
   Array.from(
     { length: 504 },
@@ -40,10 +43,32 @@ const data = Array.from(
   { length: 10000 },
   (_, i) => 0.0004 + 0.015 * Math.sin(i * 0.75),
 );
+const keys = names.map((name) =>
+  name === "var"
+    ? "varMetric"
+    : name.replace(/_(.)/g, (_, s) => s.toUpperCase()),
+);
+const expectedReport = (x) =>
+  Object.fromEntries(keys.map((k) => [k, reference[k](x)]));
+for (const ext of ["d.ts", "d.mts"]) {
+  const original = readFileSync("../ts/dist/index." + ext, "utf8");
+  const candidateTypes = readFileSync(
+    "node_modules/nanuquant-ts/dist/index." + ext,
+    "utf8",
+  );
+  const cleaned = candidateTypes
+    .replace(
+      /declare const metrics: \{[\s\S]*?declare function report24[^;]+;\n\n/,
+      "",
+    )
+    .replace(", report24, ", ", ");
+  assert.ok(cleaned === original, "original declarations changed: " + ext);
+}
 const observed = [];
 const wasm = globalThis.WebAssembly;
 try {
   globalThis.WebAssembly = undefined;
+  compare(candidate.report24(data), expectedReport(data));
   compare(candidate.sharpe(data), reference.sharpe(data));
   compare(
     candidate.runPlateauSweep(sweep, x),
@@ -59,6 +84,10 @@ WebAssembly.Instance = class extends Instance {
     const e = super.exports;
     return {
       ...e,
+      nq_report24: (...args) => {
+        observed.push("report24");
+        return e.nq_report24(...args);
+      },
       metrics: (...args) => {
         observed.push(args[3]);
         return e.metrics(...args);
@@ -75,7 +104,28 @@ WebAssembly.Instance = class extends Instance {
   }
 };
 for (const api of [candidate, cjs]) {
-  assert.deepEqual(Object.keys(api).sort(), Object.keys(reference).sort());
+  assert.deepEqual(
+    Object.keys(api).sort(),
+    [...Object.keys(reference), "report24"].sort(),
+  );
+  for (const input of [data, new Float64Array(data)]) {
+    observed.length = 0;
+    compare(api.report24(input), expectedReport(data));
+    assert.deepEqual(observed, ["report24"]);
+  }
+  for (const edge of [
+    [0.01],
+    [0, 0, 0, 0],
+    [0.1, -0.1, 0, 0],
+    [0.01, NaN, 0.02, -0.01],
+    [-1, 0.01, 0.02, -0.03],
+  ])
+    compare(api.report24(edge), expectedReport(edge));
+  const mutable = new Float64Array([0.03,-0.015,0.01,-0.01,0.005]);
+  const first = api.report24(mutable);
+  mutable[0] = .07;
+  compare(api.report24(mutable),expectedReport(Array.from(mutable)));
+  assert.equal(first.best, .03);
   for (const name of names) {
     const key =
       name === "var"

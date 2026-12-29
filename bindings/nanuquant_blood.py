@@ -137,6 +137,13 @@ def _flat(values):
 
 def _array_of(values):
     if isinstance(values, memoryview):
+        # The input slices in the Blood ABI are immutable. data_as keeps
+        # the array and its buffer owner alive for the entire foreign call.
+        if values.readonly:
+            import numpy as np
+            view = np.frombuffer(values, dtype=np.float64)
+            if view.flags.aligned:
+                return view.ctypes.data_as(_array)
         buffer = c.c_double * len(values)
         return (
             buffer.from_buffer_copy(values)

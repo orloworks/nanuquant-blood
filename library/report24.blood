@@ -1,0 +1,94 @@
+namespace risk
+
+// Default daily report. Zero requests host semantics for unsupported data.
+// Only work is mutable. It holds the quantile scratch, then the 24 results
+// in scale24/metrics.json order.
+@export("nq_report24")
+pub fn nq_report24(x: [f64], mut work: [f64]) -> i32 {
+    let n = x.len()
+    if work.len() < n || work.len() < 24 { return -2 }
+    if n < 4 { return 0 }
+    let sum: f64 = 0.0
+    let pos: f64 = 0.0
+    let neg: f64 = 0.0
+    let wins: f64 = 0.0
+    let losses: f64 = 0.0
+    let downside: f64 = 0.0
+    let best = -std.f64.INFINITY
+    let worst = std.f64.INFINITY
+    let wealth: f64 = 1.0
+    let peak: f64 = 1.0
+    let dd: f64 = 0.0
+    for i in 0..n {
+        let v = x[i]
+        if !(v > -1.0 && v < std.f64.INFINITY) { return 0 }
+        sum += v
+        pos += if v > 0.0 { v } else { 0.0 }
+        neg += if v < 0.0 { v } else { 0.0 }
+        wins += if v > 0.0 { 1.0 } else { 0.0 }
+        losses += if v < 0.0 { 1.0 } else { 0.0 }
+        downside += if v < 0.0 { v*v } else { 0.0 }
+        if v > best { best = v }
+        if v < worst { worst = v }
+        wealth *= 1.0+v
+        if wealth > peak { peak = wealth }
+        let draw = wealth/peak-1.0
+        if draw < dd { dd = draw }
+    }
+    if wins == 0.0 || losses == 0.0 || best-worst <= 1e-8 || !(wealth < std.f64.INFINITY) || wealth-1.0 <= -1.0 { return 0 }
+    let size = n.to_f64()
+    let mean = sum/size
+    let sd = sample_sd(x,0,n,n)
+    let cutoff = mean + sd*normal_ppf(1.0-0.95)
+    let total: f64 = 0.0
+    let count: f64 = 0.0
+    let second: f64 = 0.0
+    let third: f64 = 0.0
+    let fourth: f64 = 0.0
+    for i in 0..n {
+        let v = x[i]
+        work[i] = v
+        if v <= cutoff {
+            total += v
+            count += 1.0
+        }
+        let d = v-mean
+        second += d*d
+        third += d*d*d
+        fourth += d*d*d*d
+    }
+    let active = wins+losses
+    let rate = wins/active
+    let win = pos/wins
+    let loss = neg/losses
+    let pf = pos/(-neg)
+    let payoff = win/(-loss)
+    let annual = std.f64.pow(1.0+(wealth-1.0),252.0/size)-1.0
+    let scale = std.f64.sqrt(252.0)
+    let tail = extra(mut work,n,42,mean,sd,0.0,worst,pos,neg,losses,pf,scale,0.0)
+    work[0] = wealth-1.0
+    work[1] = annual
+    work[2] = sum/active
+    work[3] = win
+    work[4] = loss
+    work[5] = best
+    work[6] = worst
+    work[7] = rate
+    work[8] = pf
+    work[9] = payoff
+    work[10] = sd*scale
+    work[11] = cutoff
+    work[12] = if count == 0.0 { worst } else { total/count }
+    work[13] = dd
+    work[14] = mean/sd*scale
+    work[15] = mean/std.f64.sqrt(downside/size)*scale
+    work[16] = ratio(annual,-dd)
+    work[17] = pf
+    work[18] = sum/(-neg)
+    work[19] = tail
+    work[20] = pf*tail
+    work[21] = rate-(1.0-rate)/payoff
+    work[22] = size*third/((size-1.0)*(size-2.0)*sd*sd*sd)
+    work[23] = ((size+1.0)*size*fourth/(second*second)-3.0*(size-1.0))*(size-1.0)/((size-2.0)*(size-3.0))
+    1
+}

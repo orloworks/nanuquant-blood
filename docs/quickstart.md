@@ -21,13 +21,14 @@ The following example uses daily fractional returns. A value of 0.01 represents 
 
 ```sh
 uv venv .work/demo --python 3.12
-uv pip install --python .work/demo/bin/python dist/compat/nanuquant-0.17.0+blood.2-*.whl
+uv pip install --python .work/demo/bin/python dist/compat/nanuquant-0.17.0+blood.3-*.whl
 .work/demo/bin/python - <<'PY'
 import polars as pl
 import nanuquant as nq
 
 returns = pl.Series("returns", [0.01, -0.02, 0.015, 0.004])
-print(nq.sharpe(returns), nq.max_drawdown(returns))
+report = nq.report24(returns)
+print(report["sharpe"], report["max_drawdown"])
 PY
 ```
 
@@ -36,19 +37,22 @@ Set `NANUQUANT_BLOOD=0` to run upstream calculations inside the wheel, or `NANUQ
 ## JavaScript and TypeScript
 
 ```sh
-npm install --prefix .work/demo-js "$PWD"/dist/compat/nanuquant-ts-3.2.0-blood.2.tgz
+npm install --prefix .work/demo-js "$PWD"/dist/compat/nanuquant-ts-3.2.0-blood.3.tgz
 (
   cd .work/demo-js
   node --input-type=module <<'JS'
-import { sharpe, maxDrawdown } from "nanuquant-ts";
+import { report24 } from "nanuquant-ts";
 
 const returns = [0.01, -0.02, 0.015, 0.004];
-console.log(sharpe(returns), maxDrawdown(returns));
+const report = report24(returns);
+console.log(report.sharpe, report.maxDrawdown);
 JS
 )
 ```
 
 WASM loads on the first eligible call. Hosts without WASM use the original TypeScript implementation. Check [dispatch and fallback rules](../compat/README.md) before interpreting application timings.
+
+See [report24](report24.md) for all fields and the conditions for fusion.
 
 ## Rollback
 

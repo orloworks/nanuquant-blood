@@ -144,11 +144,26 @@ if (
             chart["change"][k][label(l)] = values_ms
 template = (source / "template.html").read_text()
 if hybrid:
+    from batch_report import summarize
+
     assert env["suite"] == "hybrid"
+    fused = summarize(root, labels, names, chart, label, values)
     titles = ["Python/Polars", "Hybrid Python", "TypeScript", "Hybrid TS"]
     template = (
         template.replace("Native Blood", "Hybrid Python")
         .replace("Blood WASM", "Hybrid TS")
+        .replace(
+            '<option value="once">Prepare once per suite',
+            '<option value="batch">report24 vs upstream</option><option value="buffer">Typed buffer vs hybrid scalar</option><option value="once">24 calls · prepare once',
+        )
+        .replace(
+            "({change:",
+            "({batch:'Upstream scalar calls vs one fused report. Includes one input preparation.',buffer:'Hybrid scalar calls with one preparation vs a direct typed buffer report.',change:",
+        )
+        .replace(
+            "const names=m==='change'?",
+            "const names=m==='batch'?['Python/Polars','Python report24','TypeScript','TS report24']:m==='buffer'?['Python scalar','NumPy report24','TS scalar','Float64Array report24']:m==='change'?",
+        )
         .replace("24 metrics · median", "Public APIs · median")
         .replace(
             "Inputs already in target memory.",
@@ -253,6 +268,7 @@ for t, title in zip(targets, titles):
         f"| {title} | {lo:,.1f} | {med:,.1f} | {hi:,.1f} | {b['rss_kib'] / 1024:.1f} | {share:.1%} |"
     )
 if hybrid:
+    report[4:4] = fused
     controls = lines("control.jsonl")
     assert len(controls) == 12
     report.extend(

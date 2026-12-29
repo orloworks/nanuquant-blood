@@ -597,12 +597,13 @@ export function createNanuQuant(bytes) {
   let batchPtr = 0,
     capacity = 0;
   api.batchMetrics = (values, width = values.length) => batch(values, width, 0);
+  api.packedReport = (values) => batch(values, values.length, -1);
   function batch(values, width, mode) {
     if (!values.length) throw new EmptySeriesError();
     if (!Number.isSafeInteger(width) || width <= 0 || values.length % width)
       throw new RangeError("invalid width");
     const n = values.length,
-      len = (mode ? 1 : 5) * (n / width),
+      len = mode === -1 ? Math.max(n, 24) : (mode ? 1 : 5) * (n / width),
       size = 8 * (n + len);
     if (!Number.isSafeInteger(size) || size <= 0 || size >= 2 ** 31)
       throw new RangeError("too large for wasm32");
@@ -615,8 +616,18 @@ export function createNanuQuant(bytes) {
     }
     const dst = new Float64Array(e.memory.buffer, batchPtr, n);
     if (values instanceof Float64Array) dst.set(values);
-    else for (let i = 0; i < n; i++) dst[i] = values[i] ?? NaN;
+    else for (let i = 0; i < n; i++) {
+      const v = values[i];
+      if (mode === -1 && typeof v !== "number") return undefined;
+      dst[i] = v ?? NaN;
+    }
     const end = batchPtr + 8 * n;
+    if (mode === -1) {
+      const status = e.nq_report24(batchPtr, n, end, len);
+      if (status === 0) return undefined;
+      if (status !== 1) throw Error("Blood report failed");
+      return new Float64Array(e.memory.buffer, end, 24).slice();
+    }
     const rc = e.metrics(batchPtr, n, BigInt(width), mode, end, len);
     if (rc === -1) throw new EmptySeriesError();
     if (rc !== 1) throw new RangeError("batch failed");

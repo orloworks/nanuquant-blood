@@ -6,10 +6,16 @@ import re
 import shutil
 from pathlib import Path
 
-METRICS = set(json.loads(Path("scale24/metrics.json").read_text()))
+ORDER = json.loads(Path("scale24/metrics.json").read_text())
+METRICS = set(ORDER)
 
 
 def install_python(pkg):
+    (pkg / "_report24.py").write_text(
+        Path("compat/report24.py").read_text().replace("__METRICS__", repr(ORDER))
+    )
+    with (pkg / "__init__.py").open("a") as f:
+        f.write('\nfrom ._report24 import report24\n__all__.append("report24")\n')
     shutil.copy("compat/dispatch.py", pkg / "_dispatch.py")
     found = set()
     for path in (pkg / "core").glob("*.py"):
@@ -55,6 +61,7 @@ def install_python(pkg):
 
 
 def install_ts(src):
+    imports = {}
     shutil.copy("compat/metric.ts", src)
     found = set()
     for path in (src / "core").glob("*.ts"):
@@ -77,6 +84,7 @@ def install_ts(src):
                 continue
             assert name not in found and "export function" not in match[1]
             found.add(name)
+            imports[name] = (alias, path.stem)
             args = ", options" if "options:" in match[1] else ""
             at = match.end()
             data = "returns"
@@ -101,3 +109,16 @@ def install_ts(src):
                 )
             )
     assert found == METRICS, METRICS - found
+
+    functions = [imports[name] for name in ORDER]
+    template = Path("compat/report24.ts").read_text()
+    declarations = "\n".join(
+        f'import {{ {alias} }} from "./core/{module}";' for alias, module in functions
+    )
+    (src / "report24.ts").write_text(
+        template.replace("// IMPORTS", declarations).replace(
+            "/* FUNCTIONS */", ", ".join(alias for alias, _ in functions)
+        )
+    )
+    with (src / "index.ts").open("a") as f:
+        f.write('\nexport { report24 } from "./report24";\n')

@@ -5,24 +5,31 @@ import math
 from pathlib import Path
 
 root = Path(__file__).resolve().parent
-with (root / "comparisons.csv").open() as f:
-    rows = [r for r in csv.DictReader(f) if r["mode"] == "once"]
+with (root / "batch.csv").open() as f:
+    data = {(r["dataset"], r["target"]): r for r in csv.DictReader(f)}
+    rows = [r for (label, t), r in data.items() if t == "native"]
 assert len(rows) == 7
-pairs = [(float(r["py_over_native"]), float(r["ts_over_wasm"])) for r in rows]
+pairs = [
+    (
+        float(r["upstream_speedup"]),
+        float(data[r["dataset"], "wasm"]["upstream_speedup"]),
+    )
+    for r in rows
+]
 limit = max(1, math.ceil(max(abs(math.log2(v)) for pair in pairs for v in pair)))
 svg = [
     """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 462" role="img" aria-labelledby="title desc">
-<title id="title">Hybrid speedup by dataset</title>
+<title id="title">report24 speedup by dataset</title>
 <desc id="desc">Baseline elapsed time divided by hybrid time. Points right of one mean a faster hybrid package. Each suite prepares the input once.</desc>
 <rect width="900" height="462" rx="12" fill="#f6f8fb"/>
 <g font-family="system-ui,sans-serif" fill="#13283c">
-<text x="28" y="37" font-size="21" font-weight="700">Hybrid speedup across 24 metrics</text>
+<text x="28" y="37" font-size="21" font-weight="700">report24 speedup across 24 metrics</text>
 <text x="28" y="64" font-size="14">One preparation per report · baseline time divided by hybrid time · logarithmic scale</text>"""
 ]
 for x, title in [
     (30, "Returns"),
-    (337, "Python / hybrid Python"),
-    (696, "TypeScript / hybrid TS"),
+    (337, "Python / report24"),
+    (696, "TypeScript / report24"),
 ]:
     svg.append(
         f'<text x="{x}" y="103" font-size="15" font-weight="700" text-anchor="{"start" if x == 30 else "middle"}">{title}</text>'
