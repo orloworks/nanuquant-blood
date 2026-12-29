@@ -76,11 +76,11 @@ for k, base in [("native", "py"), ("wasm", "ts")]:
     )
     if k == "native":
         say(
-            "Retain Python as the research reference. Resolve the near-zero variance policy before investing in integration. Re-run parity after any change to the reference or reduction algorithm."
+            "Keep Python as the numerical reference. For a native trial, use the batched NumPy boundary and compare results in parallel on real research workloads. Recheck parity before changing Polars, compiler or CPU target."
         )
     else:
         say(
-            f"Keep the TypeScript adapter. On 2,520 returns the unmodified market-regimes function took {ms('ts', 1, 6) * 1000:.1f} µs with TS and {ms('wasm', 1, 6) * 1000:.1f} µs with injected WASM math ({ratio('ts', 'wasm', i=1, m=6):.2f}×). This path includes NAV validation, conversion and three metric calls."
+            f"Focus any WASM trial on applications that submit a single contiguous batch. Keep the current TypeScript adapter until it shows a repeatable benefit. On 2,520 returns the unmodified market-regimes function took {ms('ts', 1, 6) * 1000:.1f} µs with TS and {ms('wasm', 1, 6) * 1000:.1f} µs with injected WASM math ({ratio('ts', 'wasm', i=1, m=6):.2f}×). This path includes NAV validation, conversion and three metric calls."
         )
 save("verdict", verdict)
 say(
@@ -102,7 +102,7 @@ table(
 
 say(
     "## Numerical gate",
-    "Both Blood builds failed. Timing results below describe verified benchmark inputs only. Each row counts one joint call per series. Separate calls gave the same failure sets. The [full parity record](results/parity.json) includes classes, worst absolute errors, every failing case and the shortest failing input per metric.",
+    "Both corrected Blood builds passed the complete numerical gate before timing. Each row counts one joint call per series. Separate calls gave the same failure sets. The [full parity record](results/parity.json) includes classes, worst absolute errors, every failing case and the shortest failing input per metric.",
 )
 table(
     [
@@ -127,11 +127,14 @@ table(
     ],
 )
 say(
-    "Twelve identical 0.01 returns are sufficient. Python gives Sharpe 0. Both Blood builds and TS give 8.76144 × 10¹⁶. Shorter prefixes pass. A sequential sum divided by 12 differs from 0.01 by one floating-point step, creating a tiny nonzero sample deviation. Division magnifies it. Polars uses a different reduction order. With 252 identical observations even Python gives a huge finite ratio (9.20621 × 10¹⁶). The reference is authoritative for this test, even where its financial interpretation is questionable.",
-    "The original 1,021-series screen found one failing Blood series. An expanded stress test found 235 failing lengths among 1–252 constant series, plus near-constant series at lengths 252 and 2,520. The latter rules out an exact-constant shortcut. All 1,000 random series and the historical inputs passed for both builds. TS also returned zero for every metric on empty and all-missing input, where Python raises EmptySeriesError. The stress sweep deliberately overrepresents ill-conditioned inputs. Failure counts do not estimate production incidence.",
+    "All 237 previous Sharpe failures now pass. Both targets reproduce the pinned Polars variance reduction order, including the different paths for a full block followed by more data and the final block. They preserve the reference’s rounding behavior without a tolerance change, a variance floor or a constant-series exception.",
+    "Twelve identical 1% returns now give Sharpe zero. At 252 identical returns the reference itself produces about 9.20621 × 10¹⁶. The corrected builds match that result within tolerance. This agreement does not make that ratio financially meaningful. For research, flag virtually zero variance independently of the compatibility calculation.",
+    "Both timed builds also stop wealth at zero after ruin. The single −150% return and the upstream ruin series now produce −1 drawdown. All eight [upstream expected values](results/upstream.json) agree with Python. TS still returns zero for empty and all-missing inputs and differs on the ill-conditioned Sharpe cases. The stress sweep deliberately overrepresents these cases.",
 )
+stress = load("boundaries")
+fraction = max(row["largest_tolerance_fraction"] for row in stress.values())
 say(
-    "The upstream resampling ruin case exposed another difference. On a single −150% return the timed code reports −1.5 drawdown. Python and TS stop at −1.0. A [one-line correction](followup/ruin.patch) held wealth at zero after ruin. Both [rebuilt targets](results/postfix.json) then passed every drawdown case, with the same 237 Sharpe failures. The corrected binaries were not timed. All eight [upstream expected values](results/upstream.json) agreed with the live Python reference."
+    f"The [additional Sharpe sweep](results/boundaries.json) passed {stress['native']['series']} series in both call modes on each target. Its largest error used {fraction:.5%} of the allowed tolerance. Large absolute errors in the main table occur for extreme ratios on nearly zero variance. For example, the 252-day constant case has a reference near 9.2 × 10¹⁶, where a difference of 384 is about 4.2 × 10⁻¹⁵ relative."
 )
 say(
     "## Caller-inclusive results",

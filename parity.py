@@ -136,3 +136,5 @@ for source, name in [
             abs(val - d[key]) <= 1e-12 + 1e-9 * abs(val),
         ]
 save("upstream", checks)
+if any(v["failures"] for k in ("native","wasm") for v in report[k].values()):
+    raise SystemExit("Blood parity failed. Timing aborted.")

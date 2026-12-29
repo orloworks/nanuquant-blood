@@ -1,5 +1,63 @@
 namespace risk
 
+// Match the x86-64 Polars 1.37.1 Float64 reduction tree. A full block
+// preceding another value uses a different sum from the final block.
+priv fn block_sum(x: [f64], count: u64, final_block: bool) -> f64 {
+    let lanes: [f64; 16] = [0.0; 16]
+    let end = count / 16 * 16
+    if final_block {
+        for i in 0..end { lanes[i % 16] += x[i] }
+    } else {
+        for i in 0..16 {
+            let a = (x[i] + x[i+16]) + (x[i+32] + x[i+48])
+            let b = (x[i+64] + x[i+80]) + x[i+96]
+            lanes[i] = (a + b) + x[i+112]
+        }
+    }
+    for i in 0..4 {
+        let a = lanes[i] + lanes[i+4]
+        lanes[i] = if final_block { a + (lanes[i+8] + lanes[i+12]) }
+                   else { (a + lanes[i+8]) + lanes[i+12] }
+    }
+    let partial = (lanes[0] + lanes[2]) + (lanes[1] + lanes[3])
+    let tail: [f64; 4] = [partial, 0.0, 0.0, 0.0]
+    let last = count / 4 * 4
+    for i in end..last { tail[i % 4] += x[i] }
+    let total = (tail[0] + tail[2]) + (tail[1] + tail[3])
+    for i in last..count { total += x[i] }
+    total
+}
+
+priv fn sample_sd(xs: [f64], start: u64, width: u64, n: u64) -> f64 {
+    let block: [f64; 128] = [0.0; 128]
+    let used: u64 = 0
+    let done: u64 = 0
+    let center = 0.0
+    let ss = 0.0
+    for i in start..(start + width) {
+        let x = xs[i]
+        if x != x { continue }
+        block[used] = x
+        used += 1
+        if used == 128 || done + used == n {
+            done += used
+            let weight = used.to_f64()
+            let local = block_sum(block, used, done == n) / weight
+            let within = 0.0
+            for k in 0..used {
+                let d = block[k] - local
+                within += d * d
+            }
+            let delta = local - center
+            center += delta * (weight / done.to_f64())
+            ss += within + weight * (local - center) * delta
+            used = 0
+        }
+    }
+    if ss <= 0.0 { return 0.0 }
+    std.f64.sqrt(ss / (n - 1).to_f64())
+}
+
 // mode 0 computes all five. Modes 1..5 select one output.
 @export("metrics")
 pub fn metrics(xs: [f64], width: u64, mode: u32, mut out: [f64]) -> i32 {
@@ -24,6 +82,7 @@ pub fn metrics(xs: [f64], width: u64, mode: u32, mut out: [f64]) -> i32 {
             }
             if mode == 0 || mode == 3 {
                 wealth *= 1.0 + x
+                if wealth <= 0.0 { wealth = 0.0 }
                 if wealth > peak { peak = wealth }
                 let d = wealth / peak - 1.0
                 if d < dd { dd = d }
@@ -33,12 +92,7 @@ pub fn metrics(xs: [f64], width: u64, mode: u32, mut out: [f64]) -> i32 {
         let mean = sum / n.to_f64()
         let sd = 0.0
         if n > 1 && (mode == 0 || mode == 1 || mode == 4) {
-            let ss = 0.0
-            for i in start..(start + width) {
-                let d = xs[i] - mean
-                if d == d { ss += d * d }
-            }
-            sd = std.f64.sqrt(ss / (n - 1).to_f64())
+            sd = sample_sd(xs, start, width, n)
         }
         let down = std.f64.sqrt(loss / n.to_f64())
         if mode == 0 || mode == 1 { out[j] = sd * scale
@@ -64,4 +118,18 @@ test "starting capital" {
     let y: [f64; 1] = [0.0]
     assert metrics(x, 2, 3, mut y) == 1
     assert y[0] == -0.5
+}
+
+test "constant series at a reduction boundary" {
+    let x: [f64; 12] = [0.01; 12]
+    let y: [f64; 1] = [1.0]
+    assert metrics(x, 12, 4, mut y) == 1
+    assert y[0] == 0.0
+}
+
+test "ruin floors drawdown" {
+    let x: [f64; 2] = [-1.5, 0.25]
+    let y: [f64; 1] = [0.0]
+    assert metrics(x, 2, 3, mut y) == 1
+    assert y[0] == -1.0
 }

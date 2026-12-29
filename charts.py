@@ -64,6 +64,6 @@ footer{border-top:1px solid var(--border,#8886);padding-top:8px;font-size:13px}
         "1,000 × 2,520 · maximum of three isolated runs",
         {k: over[k][3] for k in targets},
     )
-    html += """<footer>Three sessions · 50 measured samples per cell per session. Both timed builds failed Sharpe and ruin drawdown parity. The follow-up fixed drawdown only.</footer>
+    html += """<footer>Three sessions · 50 measured samples per cell per session. Both corrected builds passed all five metrics on 1,324 series in joint and individual calls.</footer>
 <script>document.querySelector('select').onchange=e=>document.querySelectorAll('[data-index]').forEach(el=>el.hidden=el.dataset.index!==e.target.value)</script></body></html>"""
     Path("results/charts.html").write_text(html)

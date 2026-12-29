@@ -2,14 +2,14 @@
   "native": {
     "baseline": "py",
     "session_speedups": [
-      23.32371277356483,
-      25.548784858581303,
-      24.640995400970418
+      21.94224608688461,
+      13.297140253699043,
+      15.093215147526138
     ],
-    "peak_ratio": 0.3275347781326716,
-    "tail_ratio": 0.01993173471683184,
+    "peak_ratio": 0.32491455109974693,
+    "tail_ratio": 0.022405040606509784,
     "passed": {
-      "parity": false,
+      "parity": true,
       "throughput": true,
       "RSS": true,
       "p95": true
@@ -18,14 +18,14 @@
   "wasm": {
     "baseline": "ts",
     "session_speedups": [
-      6.766406775062741,
-      6.820734646696565,
-      6.90901599564114
+      4.139227651338957,
+      8.167309815573974,
+      5.496578803589036
     ],
-    "peak_ratio": 0.5670535653205026,
-    "tail_ratio": 0.08416817547157272,
+    "peak_ratio": 0.5674497402304043,
+    "tail_ratio": 0.13753089459687787,
     "passed": {
-      "parity": false,
+      "parity": true,
       "throughput": true,
       "RSS": true,
       "p95": true

@@ -35,7 +35,7 @@ fetch mr market-regimes 30dfa6cf7ff3ba83019a363181961e561d0020aa
 py=.work/py/.venv/bin/python
 "$py" build.py
 "$py" parity.py
+"$py" boundaries.py
 "$py" bench.py
-"$py" followup.py
 "$py" evidence.py
 "$py" report.py

@@ -1,0 +1,28 @@
+{
+  "native": {
+    "series": 684,
+    "comparisons": 1368,
+    "failures": [],
+    "largest_absolute": [
+      15680.0,
+      "2520/0.01/0/null",
+      3.4620055870108294e+17,
+      3.4620055870106726e+17,
+      4.5291665787111454e-05
+    ],
+    "largest_tolerance_fraction": 4.5291665787111454e-05
+  },
+  "wasm": {
+    "series": 684,
+    "comparisons": 1368,
+    "failures": [],
+    "largest_absolute": [
+      15680.0,
+      "2520/0.01/0/null",
+      346200558701082940,
+      3.4620055870106726e+17,
+      4.5291665787111454e-05
+    ],
+    "largest_tolerance_fraction": 4.5291665787111454e-05
+  }
+}
