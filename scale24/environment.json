@@ -11,8 +11,8 @@
     "ts": "e840385a48a212bd727a957432acede842069764"
   },
   "hashes": {
-    "dist/libnanuquant.so": "5a3e2ca537ecb3f3f0ad657dd6f014158b9c565920d1091d60b234159ef75e87",
-    "dist/nanuquant.wasm": "780ccaffa927f7bf3c836c16400144233609be649bb48dd88b8e27a89daec643",
+    "dist/libnanuquant.so": "7d1e1c1ce167f9fdaa4b229cae82d3819551f8ab206e06fd878c38a3734d6277",
+    "dist/nanuquant.wasm": "36fde4791c1536faeee56cce9b50067e7e5eafd8082b16afe112fee4b4af2c43",
     ".work/ts/dist/index.mjs": "a94a4c4e5e241f2d62aa7a1b8da80f41bbf230be65217b8adbb1c4839dc033c6"
   },
   "inputs": {

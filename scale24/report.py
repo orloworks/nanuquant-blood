@@ -112,6 +112,29 @@ with (root / "comparisons.csv").open("w") as f:
                 a, b, c, d = ms = [v / 1e6 for v in data(l, m, k)]
                 chart[m][k][label(l)] = ms
                 w.writerow([l, m, k, *ms, a / b, c / d, a / d, a / c])
+# Pair the two Blood builds on the same metric and timing boundary.
+# Keep charts useful on a new host even if the archived build was run elsewhere.
+baseline_env = load("baseline/environment.json")
+if env["inputs"] == baseline_env["inputs"] and all(
+    env[k] == baseline_env[k]
+    for k in ("cpu", "os", "model", "node", "python", "numpy", "polars")
+):
+    original = {
+        (b["label"], b["target"]): b
+        for b in lines("baseline/samples.jsonl")
+        if b["mode"] == "ready"
+    }
+    chart["change"] = {}
+    for k in ["suite", *names]:
+        mode = "once" if k == "suite" else "ready"
+        idx = 25 if k == "suite" else names.index(k)
+        chart["change"][k] = {}
+        for l in labels:
+            values_ms = []
+            for t in ("native", "wasm"):
+                old = st.median(r[idx] for r in original[l, t]["ns"])
+                values_ms.extend([old / 1e6, stats[l, mode, k, t] / 1e6])
+            chart["change"][k][label(l)] = values_ms
 (root / "charts.html").write_text(
     (root / "template.html")
     .read_text()
@@ -120,7 +143,7 @@ with (root / "comparisons.csv").open("w") as f:
 report = [
     "# NanuQuant across 24 metrics",
     "",
-    "The primary comparison runs all 24 metrics on one series and prepares the input once. Measurements use one core on the same host. [Method and limitations](README.md) · [Interactive chart](charts.html) · [All comparisons](comparisons.csv) · [Raw samples](samples.jsonl)",
+    "The primary comparison runs all 24 metrics on one series and prepares the input once. Measurements use one core on the same host. [Method and limitations](README.md) · [Before and after](CHANGES.md) · [Interactive chart](charts.html) · [All comparisons](comparisons.csv) · [Raw samples](samples.jsonl)",
     "",
     "## Numerical checks",
     "",

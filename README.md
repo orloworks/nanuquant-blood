@@ -2,7 +2,7 @@
 
 ## Four-way comparison across 24 metrics
 
-See the [full suite results](scale24/RESULTS.md), [interactive chart](scale24/charts.html), [raw timings](scale24/samples.jsonl) and [adoption decisions](scale24/README.md). The size sweep goes through ten million returns. Run `./scale24/reproduce.sh` to reproduce it.
+See the [optimization results](scale24/CHANGES.md), [full suite results](scale24/RESULTS.md), [interactive chart](scale24/charts.html), [raw timings](scale24/samples.jsonl) and [adoption decisions](scale24/README.md). The size sweep goes through ten million returns. Run `./scale24/reproduce.sh` to reproduce it.
 
 ## Standalone rewrite status
 

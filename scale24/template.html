@@ -22,12 +22,17 @@ option{color:CanvasText;background:Canvas}form{margin:12px 0}.legend{margin:10px
 </main>
 <script>
 const data=/*DATA*/;
-const names=['Python/Polars','Native Blood','TypeScript','Blood WASM'],colors=['#139980','#dd7841','#478adf','#9761c9'];
+const normalNames=['Python/Polars','Native Blood','TypeScript','Blood WASM'],normalColors=['#139980','#dd7841','#478adf','#9761c9'];
 const mode=document.querySelector('#mode'),metric=document.querySelector('#metric');
-document.querySelector('.legend').innerHTML=names.map((n,i)=>'<span><i style="background:'+colors[i]+'"></i>'+n+'</span>').join('');
+if(data.change)mode.add(new Option('Blood before and after','change'),0);
+if(data.change)mode.value='change';
 function draw(){
  const m=mode.value,k=metric.value;
- document.querySelector('#explanation').textContent=({once:'One float64 input, one preparation, all 24 calls.',ready:'Inputs already in target memory. Select a metric to inspect the breakdown.',caller:'Each call starts from the same float64 buffer and includes conversion.',blocked:'Four original workloads. Each metric runs 50 times after 20 warmups.'})[m];
+ const names=m==='change'?['Native before','Native after','WASM before','WASM after']:normalNames;
+ const colors=m==='change'?['#d49d77','#ce581b','#a999cd','#7d54c5']:normalColors;
+ document.querySelector('.legend').innerHTML=names.map((n,i)=>'<span><i style="background:'+colors[i]+'"></i>'+n+'</span>').join('');
+
+ document.querySelector('#explanation').textContent=({change:k==='suite'?'One input preparation per suite. Select a metric for preloaded timings.':'Input already in target memory. Each pair uses the same input.',once:'One float64 input, one preparation, all 24 calls.',ready:'Inputs already in target memory. Select a metric to inspect the breakdown.',caller:'Each call starts from the same float64 buffer and includes conversion.',blocked:'Four original workloads. Each metric runs 50 times after 20 warmups.'})[m];
  document.querySelector('#rows').innerHTML=Object.entries(data[m][k]).map(([label,a])=>'<div class="group"><strong>'+label+'</strong><div class="set">'+a.map((v,i)=>'<div class="bar" title="'+names[i]+' · '+v+' ms"><div class="track"><div class="fill" style="background:'+colors[i]+';width:'+100*v/Math.max(...a)+'%"></div></div><span class="num" aria-label="'+names[i]+' '+v+' ms">'+v.toLocaleString('en-US',{maximumSignificantDigits:4})+'</span></div>').join('')+'</div></div>').join('');
 }
 function options(){const prev=metric.value;metric.replaceChildren(...Object.keys(data[mode.value]).map(k=>new Option(k==='suite'?'All 24 metrics':k.replaceAll('_',' '),k)));if(data[mode.value][prev])metric.value=prev;metric.disabled=metric.length===1;draw()}

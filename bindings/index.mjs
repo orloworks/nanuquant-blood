@@ -295,7 +295,7 @@ export function createNanuQuant(bytes) {
       op === 173 && param <= 1e6 ? (rate >= 2 ? 6 : 5) * Math.floor(param) : 0,
       op === 178 ? 5 * a.length : 0,
       op === 164 ? 7 * a.length : 0,
-      a.length,
+      op >= 6 && op <= 39 ? 1 : a.length,
       length,
       op === 124 ? 3 * a.length : 0,
       op >= 109 && op <= 114 ? 2 * n * n + n : 0,

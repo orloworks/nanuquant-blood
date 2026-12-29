@@ -88,11 +88,18 @@ priv fn extra(mut x: [f64], n: u64, op: u32, mean: f64, sd: f64, param: f64, wor
         return ((size+1.0)*size*fourth/(second*second)-3.0*(size-1.0))*(size-1.0)/((size-2.0)*(size-3.0))
     }
     if (op >= 42 && op <= 45) || op == 46 {
-        sort_values(mut x,n)
-        if op == 46 { return quant(x,n,param) }
-        if op == 44 { return div0(quant(x,n,param),div0(pos,size-losses)) }
-        if op == 45 { return div0(quant(x,n,param),div0(neg,losses)) }
-        let tail = std.f64.abs(div0(quant(x,n,0.95),quant(x,n,0.05)))
+        if op >= 44 {
+            let v = selected_quantile(mut x,n,0,param)
+            if op == 44 { return div0(v,div0(pos,size-losses)) }
+            if op == 45 { return div0(v,div0(neg,losses)) }
+            return v
+        }
+        let low = selected_quantile(mut x,n,0,0.05)
+        // Rank floor(0.05*(n-1))+1 is already partitioned. For tiny
+        // samples the two interpolation pairs may overlap.
+        let start = if n < 4 { 0 } else { std.f64.floor(0.05*(n-1).to_f64()).to_u64()+2 }
+        let high = selected_quantile(mut x,n,start,0.95)
+        let tail = std.f64.abs(div0(high,low))
         if op == 43 { return pf * tail }
         return tail
     }

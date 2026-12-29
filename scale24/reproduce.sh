@@ -12,3 +12,4 @@ py=.work/py/.venv/bin/python
 "$py" scale24/blocked.py
 "$py" scale24/verify.py
 "$py" scale24/report.py
+"$py" scale24/changes.py

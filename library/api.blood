@@ -2,7 +2,7 @@ namespace risk
 
 @export("nq")
 pub fn nq(x: [f64], y: [f64], op: u32, periods: f64, param: f64, rf: f64, mut out: [f64]) -> i32 {
-    if periods <= 0.0 || out.len() < x.len() || out.len() == 0 { return -2 }
+    if periods <= 0.0 || out.len() == 0 || ((op < 6 || op > 39) && out.len() < x.len()) { return -2 }
     if (op >= 44 && op <= 46 || op == 50 || op == 51) && !(param >= 0.0 && param <= 1.0) { return -2 }
     if op > 0 && op <= 55 { return scalar(x, op, periods, param, rf, mut out) }
     if op >= 60 && op <= 73 {

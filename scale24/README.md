@@ -1,25 +1,35 @@
 # Four implementations, 24 NanuQuant metrics
 
-[Results](RESULTS.md) · [Interactive chart](charts.html) · [Median comparisons](comparisons.csv) · [Sample counts, spread and RSS](summary.csv)
+[Results](RESULTS.md) · [Before and after](CHANGES.md) · [Build comparisons](changes.csv) · [Interactive chart](charts.html) · [Median comparisons](comparisons.csv) · [Sample counts, spread and RSS](summary.csv)
 
 ## Engineering decision
 
-At 1,000 returns the two Blood builds led the full suite. Polars led at every larger tested size when preparing the input once. The first two synthetic sizes bracket the observed change in ranking. They do not establish an exact crossover point.
+**Native Blood.** Trial the optimized 24-metric report on representative research jobs. With one preparation at ten million returns, native Blood took 728 ms against 2,998 ms for Python/Polars. The full report benefits especially from faster skewness, kurtosis, drawdown and Calmar. Check the workload mix before routing individual calls. For example, Polars still led on volatility and Sharpe at that size.
 
-**Native Blood.** Keep Python/Polars for the full suite on large series. At ten million returns, Python took 2.10 s and native Blood took 6.27 s including one preparation. Native Blood still merits targeted integration for the [separate fused five-metric kernel](../library/BENCHMARK.md) and selected calculations such as maximum drawdown. Its 29 ms preloaded drawdown beat Python’s 148 ms. The gross suite slowdown makes a wholesale migration unattractive.
+**Blood WASM.** Trial the WASM implementation for large reports in Node with reusable linear memory. The same workload took 1,398 ms against 5,388 ms for TypeScript. Recheck the intended browser and the cost of transfers from its actual data source before deploying. The browser smoke test is a correctness check.
 
-**Blood WASM.** Keep TypeScript for the full suite when the caller can reuse a number array. At ten million returns, TypeScript took 4.70 s with one preparation and WASM took 7.27 s. WASM’s 23 ms preloaded drawdown beat TypeScript’s 83 ms. Measure the real input representation before adopting WASM for individual operations. With 24 independent input preparations, the result reversed. TypeScript took 10.18 s and WASM took 8.17 s. Check whether the caller can prepare once before treating this as a WASM advantage.
+Both recommendations concern these metrics and datasets. Keep upstream implementations for unsupported behavior. See the [standalone compatibility audit](../pure/README.md). No result here establishes language-wide performance or full API parity.
 
-The original-style consecutive-call control found Polars faster than TypeScript on 18 of 24 metrics at 10,000 returns. At ten million, the interleaved preloaded run favored Polars over TypeScript on 21 of 24. The other three were maximum drawdown, skewness and kurtosis.
+## What changed
 
-Neither result establishes production API compatibility. See the [standalone audit](../pure/README.md). These measurements describe the current implementations and integration choices. They do not isolate language speed.
+- [Quantile selection](../library/selection.blood) partitions a compact, NaN-free scratch buffer instead of fully sorting it. A rank-aware pivot narrows the search. A scan finds the adjacent order statistic for linear interpolation. For the 95th percentile, the algorithm can skip a prefix already partitioned for the 5th percentile. An eight-input-length scan budget per selection bounds the partition work before fallback to the original sort. The two tail metrics are still independent calls.
+- [Scalar reductions](../library/returns.blood) choose the scan before iterating. For example, extrema no longer accumulate wealth, drawdown and variance. Variance-dependent metrics keep the existing block reduction for numerical agreement. The native and WASM bindings no longer reserve input-sized output storage for operations 6 through 39.
+- The [before/after tables](CHANGES.md) compare this run with commit `5859dfe`. The [original observations](baseline/samples.jsonl) and [original environment](baseline/environment.json) are archived. This is a comparison of separate runs on the same hardware. The two optimizations shipped together, so their individual contributions cannot be completely separated.
+- The previous builds spent 69% of native time and 63% of WASM time in the two tail metrics. The corresponding shares fell to 38% and 25%. Native tail ratio went from about 2,162 ms to 139 ms. Native best and worst each went from about 96 ms to 12–13 ms. These are preloaded medians at ten million returns.
+- The unchanged Python reference varied especially in [SciPy skewness and kurtosis](https://github.com/orloworks/nanuquant/blob/dfafe08484468897f10c1bc613d7686d67aed42e/nanuquant/core/distribution.py). The conclusions at the largest size hold even against the previous, faster baseline medians. Both current Blood medians are below the previous Polars 2.10 s and TypeScript 4.70 s. Only three samples were measured at this size.
 
-## Why the result changed
+## Checking apparent regressions
 
-1. **Two full sorts dominate Blood.** Tail ratio and common-sense ratio together consumed 69% of native and 63% of WASM suite time at ten million returns, measured as the median share within each sample. Both calls reach [the same Shell sort](../library/extra.blood) on separate scratch buffers or separate passes over the same workspace. Both need only two interpolated percentiles. The [TypeScript implementation](https://github.com/orloworks/nanuquant-ts/blob/e840385a48a212bd727a957432acede842069764/src/core/utils.ts) selects order statistics on finite data. The [Python implementation](https://github.com/orloworks/nanuquant/blob/dfafe08484468897f10c1bc613d7686d67aed42e/nanuquant/core/performance.py) uses Polars quantiles. Test exact selection and shared quantiles first. The time shares include the rest of each metric, so they are upper bounds on savings from sorting changes.
-2. **Simple reductions still perform broad scans.** The [general Blood scalar path](../library/returns.blood) fills scratch storage and maintains multiple statistics even for simple extrema. Native best and worst each took about 96 ms versus 8 ms for Polars. Specialize simple reductions before extrapolating from the fused kernel.
-3. **The Python baseline has its own bottleneck.** [Skewness and kurtosis](https://github.com/orloworks/nanuquant/blob/dfafe08484468897f10c1bc613d7686d67aed42e/nanuquant/core/distribution.py) call SciPy. Their preloaded medians were 594 and 581 ms respectively. Native Blood was around 104 ms each. Mixing these with the inexpensive Polars primitives makes counting wins a poor substitute for timing a suite.
-4. **Array conversion changes the ranking.** The TypeScript reference expects a JavaScript number array. Converting the same Float64Array per call is avoidable when computing a report. The primary comparison pays once. The independent-call comparison includes conversion every time. Allocation, garbage collection, VM optimization and separate processes can all affect the gap. It is not a pure copy-bandwidth benchmark.
+Every one of the 560 comparisons covering the 20 changed metrics across seven datasets, two input modes and both Blood builds improved in this run. Some timings for the other four metrics went backwards. For example, the preloaded WASM volatility median rose from 30.9 to 42.7 ms at ten million returns. Volatility, Sharpe, Sortino and maximum drawdown go through a separate [metrics export](../risk/lib.blood) with unchanged source.
+
+The [paired control](control.py) compared those exports directly on the same ten-million-return buffer. It alternated old-first and new-first order, rotated the metric order, discarded four warmup pairs and measured twenty pairs per metric on each target. [Raw nanosecond pairs](control.json) always store the previous build first. Median previous/current latency ratios were 0.997–1.014. The large difference between standalone runs did not recur in this control. The control covers resident inputs only.
+
+| Metric | Native paired ratio | WASM paired ratio |
+|---|---:|---:|
+| Volatility | 1.001 | 0.997 |
+| Max drawdown | 1.004 | 1.000 |
+| Sharpe | 1.014 | 0.999 |
+| Sortino | 1.001 | 1.002 |
 
 ## Reproduce
 
@@ -29,9 +39,11 @@ From the project root with the [Linux prerequisites](../METHODS.md), run
 ./scale24/reproduce.sh
 ```
 
-Use `./scale24/reproduce.sh --prepared` with the existing pinned checkouts, virtual environment, built TS module and release artifacts. Regenerate just the tables and chart with `python3 scale24/report.py`. The [environment](environment.json) records input and binary hashes, host and versions. The build uses Blood 0.0.26 with release optimizations. Input buffers stay under the ignored work directory.
+Use `./scale24/reproduce.sh --prepared` with the existing pinned checkouts, virtual environment, built TS module and release artifacts. Regenerate the tables and chart with `python3 scale24/report.py && python3 scale24/changes.py`. The [environment](environment.json) records input and binary hashes, host and versions. The build uses Blood 0.0.26 with release optimizations. Input buffers stay under the ignored work directory.
 
 The [metric order](metrics.json) follows the [Python benchmark](https://github.com/orloworks/nanuquant/blob/dfafe08484468897f10c1bc613d7686d67aed42e/benchmarks/run_benchmarks.py) and [Node benchmark](https://github.com/orloworks/nanuquant-ts/blob/e840385a48a212bd727a957432acede842069764/bench/bench.mjs). Both workers invoke the 24 operations separately. The annualization factor is 252 and VaR and CVaR use 95% confidence. Blood uses the packed equivalents with registry defaults. No five-metric fusion is used.
+
+For additional regression tests use `.work/py/.venv/bin/python tests/selection.py`. It compares both targets with a full-sort oracle. The optional `tests/scalar_regression.py` takes the path to the original native shared library from commit `5859dfe` and verifies its hash before comparing all 55 scalar operation codes. Save the old `libnanuquant.so` and `nanuquant.wasm` together outside `dist` before rebuilding. To repeat the paired control after the main run, pass their directory to `.work/py/.venv/bin/python scale24/control.py /path/to/previous`. The baseline directory in this repository contains timings and hashes only. These historical controls are separate from the main reproduction command.
 
 ### Inputs and verification
 

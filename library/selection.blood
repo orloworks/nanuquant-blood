@@ -1,0 +1,66 @@
+namespace risk
+
+// Partition the compacted, NaN-free scratch buffer around rank k. Equal
+// values can land on either side. Keep a bounded number of partition scans
+// before reverting to the existing sort on pathological pivot sequences.
+priv fn select_rank(mut x: [f64], n: u64, start: u64, k: u64) -> f64 {
+    let lo = start
+    let hi = n
+    let budget = n*8
+    while hi-lo > 1 {
+        let width = hi-lo
+        if width > budget {
+            sort_values(mut x,n)
+            return x[k]
+        }
+        budget -= width
+        let a = x[lo+width/4]
+        let b = x[lo+width/2]
+        let c = x[hi-1-width/4]
+        if a > b { let t = a
+            a = b
+            b = t }
+        if b > c { let t = b
+            b = c
+            c = t }
+        if a > b { let t = a
+            a = b
+            b = t }
+        let pivot = if k-lo < width/5 { a } else if hi-1-k < width/5 { c } else { b }
+        let i = lo
+        let j = hi
+        while i < j {
+            while i < j && x[i] < pivot { i += 1 }
+            while i < j && x[j-1] > pivot { j -= 1 }
+            if i < j {
+                j -= 1
+                let t = x[i]
+                x[i] = x[j]
+                x[j] = t
+                i += 1
+            }
+        }
+        if k < j { hi = j }
+        else if k >= i { lo = i }
+        else { return x[k] }
+    }
+    x[k]
+}
+
+// Select the rank farther from the nearest end, then scan the shorter
+// partition for the adjacent value. Preserve quant()'s interpolation order.
+priv fn selected_quantile(mut x: [f64], n: u64, start: u64, p: f64) -> f64 {
+    let position = (n-1).to_f64()*p
+    let k = std.f64.floor(position).to_u64()
+    if k+1 == n { return select_rank(mut x,n,start,k) }
+    let lower = -std.f64.INFINITY
+    let upper = std.f64.INFINITY
+    if k < n/2 {
+        upper = select_rank(mut x,n,start,k+1)
+        for i in start..k+1 { if x[i] > lower { lower = x[i] } }
+    } else {
+        lower = select_rank(mut x,n,start,k)
+        for i in k+1..n { if x[i] < upper { upper = x[i] } }
+    }
+    lower + (position-k.to_f64())*(upper-lower)
+}

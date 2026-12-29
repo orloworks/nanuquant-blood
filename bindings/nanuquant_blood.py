@@ -396,7 +396,7 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None, bins=None):
         5 * len(a) if op == 178 else 0,
         (6 if rate >= 2 else 5) * int(q) if op == 173 and 0 < q <= 1000000 else 0,
         7 * len(a) if op == 164 else 0,
-        len(a),
+        1 if 6 <= op <= 39 else len(a),
         length,
         3 * len(a) if op == 124 else 0,
         2 * n * n + n if 109 <= op <= 114 else 0,
