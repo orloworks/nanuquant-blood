@@ -1,5 +1,6 @@
 """Verify that the installed distribution really dispatches to native Blood."""
 
+import importlib
 import json
 import math
 import os
@@ -8,14 +9,21 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-import nanuquant as nq
 import numpy as np
 import polars as pl
-from nanuquant import _blood, indicators
-from nanuquant.reports import full_metrics, metrics_summary, generate_html_report
+
+registry = "--registry" in sys.argv
+package = "nanuquant_blood" if registry else "nanuquant"
+nq = importlib.import_module(package)
+_blood = importlib.import_module(package + "._blood")
+indicators = importlib.import_module(package + ".indicators")
+reports = importlib.import_module(package + ".reports")
+full_metrics = reports.full_metrics
+metrics_summary = reports.metrics_summary
+generate_html_report = reports.generate_html_report
 
 assert "site-packages" in Path(nq.__file__).parts
-assert nq.__version__ == "0.17.0+blood.4"
+assert nq.__version__ == ("0.4.0" if registry else "0.17.0+blood.4")
 prices = pl.Series("close", [100.0, 90.0, 110.0, 88.0])
 with patch.object(_blood, "compute", wraps=_blood.compute) as compute:
     assert abs(nq.sharpe(pl.Series([0.01, 0.0, -0.01]))) < 1e-12
@@ -37,7 +45,8 @@ print("Installed native dispatch and constant-series fallback passed")
 
 # Compare against the public API in a separate process to isolate registration.
 snapshot = """
-import inspect,json,re,nanuquant as nq
+import importlib,inspect,json,re,sys
+nq = importlib.import_module(sys.argv[1])
 def signature(obj):
     if not callable(obj): return None
     try: return re.sub(r'0x[0-9a-f]+', '0x...', str(inspect.signature(obj)))
@@ -47,7 +56,9 @@ print(json.dumps({k:signature(getattr(nq,k)) for k in nq.__all__},sort_keys=True
 
 
 def surface(path):
-    return subprocess.check_output([sys.executable, "-I", "-c", path + snapshot])
+    return subprocess.check_output(
+        [sys.executable, "-I", "-c", path + snapshot, "nanuquant" if path else package]
+    )
 
 
 candidate = json.loads(surface(""))
@@ -102,13 +113,15 @@ subprocess.run(
         "-I",
         "-c",
         """
-import nanuquant as nq
+import importlib, sys
+nq = importlib.import_module(sys.argv[1])
 import polars as pl
 from unittest.mock import patch
 with patch("ctypes.CDLL", side_effect=OSError("unsupported host")) as loader:
     assert nq.best(pl.Series([0.02, -0.01])) == 0.02
     assert loader.called
 """,
+        package,
     ],
     check=True,
 )

@@ -1,6 +1,19 @@
 # Try the hybrid packages
 
-The hybrid releases keep the upstream import names. Use a separate environment since both distributions replace their upstream counterparts. The Linux wheel includes a native shared object. The npm archive includes ESM, CommonJS, type declarations and an embedded WASM module. Neither consumer needs the Blood compiler.
+The compatibility builds in `dist/compat` keep the upstream import names. Use a separate environment since both distributions replace their upstream counterparts. The Linux wheel includes a native shared object. The npm archive includes ESM, CommonJS, type declarations and an embedded WASM module. Neither consumer needs the Blood compiler.
+
+## Separate Python and npm packages
+
+To keep upstream installed, run the build steps below and then create and verify the independent archives.
+
+```sh
+python3 registry/build.py
+./registry/check.sh
+python -m pip install dist/registry/pypi/*.whl
+npm install ./dist/registry/npm/*.tgz
+```
+
+Use [`import nanuquant_blood as nq`](../registry/python.md) or [`import { report24 } from "nanuquant-blood-ts"`](../registry/typescript.md). The Python package registers `.blood_metrics` and `.blood_ind` on Polars expressions. Check the wheel filename for the minimum glibc version. Both packages use the same blood.4 calculations as the compatibility builds.
 
 ## Build and verify
 

@@ -24,7 +24,9 @@ with patch.object(_blood, "compute", wraps=_blood.compute) as compute:
     compute.assert_called_once()
 PY
 done
+uv pip install --python "$check/venv/bin/python" msgspec
+"$check/venv/bin/python" compat/check.py --registry
 npm publish --ignore-scripts --dry-run --access public dist/registry/npm/*.tgz
-npm install --ignore-scripts --no-audit --no-fund --prefix "$check" "$PWD"/dist/registry/npm/*.tgz
+npm install --ignore-scripts --no-audit --no-fund --prefix "$check" "$PWD"/dist/registry/npm/*.tgz "$PWD/.work/ts"
 sed 's/nanuquant-ts/nanuquant-blood-ts/g' compat/check.mjs > "$check/check.mjs"
 (cd "$check" && node check.mjs)
