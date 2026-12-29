@@ -33,15 +33,76 @@ function compare(actual, expected) {
       compare(actual[key], expected[key]);
   } else assert.deepEqual(actual, expected);
 }
+import { readFileSync } from "node:fs";
+const names = JSON.parse(readFileSync("../../scale24/metrics.json"));
+const operations = JSON.parse(readFileSync("../../bindings/operations.json"));
+const data = Array.from(
+  { length: 10000 },
+  (_, i) => 0.0004 + 0.015 * Math.sin(i * 0.75),
+);
+const observed = [];
+const wasm = globalThis.WebAssembly;
+try {
+  globalThis.WebAssembly = undefined;
+  compare(candidate.sharpe(data), reference.sharpe(data));
+  compare(
+    candidate.runPlateauSweep(sweep, x),
+    reference.runPlateauSweep(sweep, x),
+  );
+} finally {
+  globalThis.WebAssembly = wasm;
+}
 const Instance = WebAssembly.Instance;
 let calls = 0;
 WebAssembly.Instance = class extends Instance {
+  get exports() {
+    const e = super.exports;
+    return {
+      ...e,
+      metrics: (...args) => {
+        observed.push(args[3]);
+        return e.metrics(...args);
+      },
+      nq: (...args) => {
+        observed.push(args[4]);
+        return e.nq(...args);
+      },
+    };
+  }
   constructor(...args) {
     super(...args);
     calls++;
   }
 };
 for (const api of [candidate, cjs]) {
+  assert.deepEqual(Object.keys(api).sort(), Object.keys(reference).sort());
+  for (const name of names) {
+    const key =
+      name === "var"
+        ? "varMetric"
+        : name.replace(/_(.)/g, (_, s) => s.toUpperCase());
+    observed.length = 0;
+    compare(api[key](data), reference[key](data));
+    assert.deepEqual(observed, [operations[name][0]], name);
+    for (const edge of [
+      [0.01],
+      [0, 0],
+      [-0.1, 0.1],
+      [-1, 0.1],
+      [0.01, 0.01],
+      [0.01, -0.01, 0, 0.02, -0.05],
+    ])
+      compare(api[key](edge), reference[key](edge));
+  }
+  observed.length = 0;
+  for (const [key, values, options] of [
+    ["sharpe", [0.01, 0.01], {}],
+    ["sortino", data, { ddof: 1 }],
+    ["varMetric", data, { sigma: 2 }],
+  ]) {
+    compare(api[key](values, options), reference[key](values, options));
+  }
+  assert.deepEqual(observed, []);
   for (const options of [
     sweep,
     { ...sweep, gridMode: "sample", maxGridPoints: 11 },
@@ -55,7 +116,7 @@ for (const api of [candidate, cjs]) {
 }
 assert.equal(calls, 2);
 console.log(
-  "ESM and CommonJS exports, WASM activation, exhaustive, sampled and HRP results passed",
+  "ESM and CommonJS exports, 24 WASM metrics, fallback, exhaustive, sampled and HRP results passed",
 );
 
 // Exercise the sampled planner without materializing a billion configurations.

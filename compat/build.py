@@ -2,9 +2,11 @@
 
 import base64
 import json
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
+
+from install import install_python, install_ts
 
 root = Path.cwd()
 work = root / ".work"
@@ -64,7 +66,7 @@ def build_python():
     ]:
         shutil.copy(dist / item, binding)
     project = dst / "pyproject.toml"
-    replace(project, 'dynamic = ["version"]', 'version = "0.17.0+blood.1"')
+    replace(project, 'dynamic = ["version"]', 'version = "0.17.0+blood.2"')
     replace(
         project,
         'requires = ["hatchling", "hatch-vcs"]',
@@ -85,30 +87,16 @@ version-file = "nanuquant/_version.py"''',
         """[tool.hatch.build.hooks.custom]""",
     )
     shutil.copy("compat/hatch_build.py", dst)
-    (pkg / "_version.py").write_text("""__version__ = version = '0.17.0+blood.1'
-__version_tuple__ = version_tuple = (0, 17, 0, 'blood.1')
+    (pkg / "_version.py").write_text("""__version__ = version = '0.17.0+blood.2'
+__version_tuple__ = version_tuple = (0, 17, 0, 'blood.2')
 __commit_id__ = commit_id = None
 """)
-    replace(
-        pkg / "core/performance.py",
-        "import math",
-        'import math\nimport os\n\n_BLOOD_SHARPE = os.environ.get("NANUQUANT_BLOOD_SHARPE") == "1"',
-    )
-    replace(
-        pkg / "core/performance.py",
-        "    mean_excess = excess.mean()",
-        """    if (_BLOOD_SHARPE and config.ddof == 1 and ann_factor == 252 and excess.dtype == pl.Float64
-            and len(excess) >= 2 and excess.is_finite().all()
-            and excess.max() - excess.min() > 1e-8 * max(1, excess.abs().max())):
-        from nanuquant import _blood
-        return _blood.compute("sharpe", excess, periods=252, rate=0)
-    mean_excess = excess.mean()""",
-    )
+    install_python(pkg)
     replace(
         pkg / "indicators/core.py",
         "    if arr.shape[0] >= period:\n        windows = sliding_window_view(arr, period)\n        rows = max(1, _MDD_BLOCK_FLOATS // period)",
-        """    if len(arr) >= period and np.isfinite(arr).all() and (arr > 0).all():
-        from nanuquant import _blood
+        """    from nanuquant._dispatch import backend
+    if len(arr) >= period and (_blood := backend()) is not None and np.isfinite(arr).all() and (arr > 0).all():
         return pl.Series(s.name, _blood.compute("window_max_drawdown", arr, param=period),
                          dtype=pl.Float64)
     if arr.shape[0] >= period:\n        windows = sliding_window_view(arr, period)\n        rows = max(1, _MDD_BLOCK_FLOATS // period)""",
@@ -133,21 +121,28 @@ def build_ts():
     manifest = dst / "package.json"
     data = json.loads(manifest.read_text())
     assert data["version"] == "3.2.0"
-    data["version"] += "-blood.1"
+    data["version"] += "-blood.2"
     data["private"] = True
     data["files"].extend(["LICENSE-scipy", "NOTICE-blood"])
     manifest.write_text(json.dumps(data, indent=2))
     shutil.copy(dist / "LICENSE-scipy", dst)
     shutil.copy(dist / "NOTICE", dst / "NOTICE-blood")
     src = dst / "src"
+    install_ts(src)
     shutil.copy("compat/blood.ts", src)
     encoded = base64.b64encode((dist / "nanuquant.wasm").read_bytes()).decode()
     (dst / "adapter.mjs").write_text(f"""
 import {{createNanuQuant}} from '../../dist/index.mjs'
 let api
-export function scores(x, plans) {{
+function instance() {{
   api ??= createNanuQuant(Uint8Array.from(atob('{encoded}'), c => c.charCodeAt(0)))
-  return api.compute('run_plateau_sweep', x, plans)
+  return api
+}}
+export function scalar(name,x,periods,param) {{
+  return instance().compute(name,x,[],{{periods,param,rate:0}})
+}}
+export function scores(x, plans) {{
+  return instance().compute('run_plateau_sweep', x, plans)
 }}
 """)
     subprocess.run(
@@ -162,7 +157,7 @@ export function scores(x, plans) {{
         check=True,
     )
     (src / "adapter.d.ts").write_text(
-        "export function scores(x:number[][], plans:number[][]):number[];\n"
+        "export function scalar(name:string,x:number[],periods:number,param?:number):number;\nexport function scores(x:number[][], plans:number[][]):number[];\n"
     )
     plateau = src / "portfolio/plateau.ts"
     replace(

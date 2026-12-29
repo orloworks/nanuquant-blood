@@ -10,6 +10,8 @@ The [standalone compatibility audit](pure/README.md) still reports failures in b
 
 ## Compatibility releases
 
+The hybrid Python and TypeScript packages keep the upstream API and route eligible calls for all 24 benchmark metrics to native Blood or embedded WASM. Use these archives for migration trials. The standalone audit above covers a separate implementation.
+
 See the [build and install instructions, test results and adoption decisions](compat/RESULTS.md), [dispatch rules](compat/README.md) and [100,000-point plateau sweep](compat/chart.html). The replacement packages retain upstream code for unsupported paths.
 
 ## Blood library

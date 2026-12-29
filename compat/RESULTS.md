@@ -1,6 +1,8 @@
 # Compatibility and release decision
 
-Use the WASM candidate for eligible plateau sweeps. Keep native Blood for rolling maximum drawdown and the separate batch API. Leave single-call Sharpe on Polars. Treat both archives as release candidates pending consumer integration and additional platform testing. No consumer or registry was changed.
+The hybrid candidates are nanuquant 0.17.0+blood.2 and nanuquant-ts 3.2.0-blood.2. They keep the pinned API layer and enable Blood for eligible calls across all 24 benchmark metrics. Unsupported operations retain their original implementation. No consumer or registry was changed.
+
+Use these candidates for a staged consumer trial. Keep individual Python Sharpe calls on Polars with `NANUQUANT_BLOOD_SHARPE=0` when latency matters. The earlier candidate measured a slowdown there. The strongest existing use cases are rolling price drawdown on Linux and eligible plateau sweeps in WASM. The standalone kernel timings do not measure the validation and conversion costs of these packages.
 
 ## Reproduce from the repository root
 
@@ -21,17 +23,25 @@ The build stages copies in .work and rejects changes to the pinned upstream sour
 
 ```sh
 uv venv .work/demo --python 3.12
-uv pip install --python .work/demo/bin/python dist/compat/nanuquant-*.whl
-npm install --prefix .work/demo-js "$PWD"/dist/compat/*.tgz
+uv pip install --python .work/demo/bin/python dist/compat/nanuquant-0.17.0+blood.2-*.whl
+npm install --prefix .work/demo-js "$PWD"/dist/compat/nanuquant-ts-3.2.0-blood.2.tgz
 ```
 
-The [dispatch rules](README.md) explain which operations use Blood. The native installation has the original Python dependencies. The npm bundle embeds the WASM bytes and instantiates them lazily. Its ESM entry grew to about 752 KiB uncompressed. No browser or non-Linux deployment was tested.
+The [dispatch rules](README.md) explain which operations use Blood. The native installation has the original Python dependencies. The npm bundle embeds the WASM bytes and instantiates them lazily. Its ESM entry grew to about 814 KiB uncompressed. No browser or non-Linux deployment was tested.
 
 ## Compatibility evidence
 
 The installed wheel passed 1,861 tests, including market fixtures and eager and lazy Polars indicators. One period-one sample deviation test skips an undefined quantity. TypeScript type checking passed. The staged TypeScript sources passed 1,856 tests. Five external Composer validation tests skipped without credentials. Installed npm smoke tests compare public exports and structured results with the pinned reference, check ESM and CommonJS WASM activation and cover HRP fallback. The installed wheel test observes actual native calls and the constant-series fallback. These totals include upstream implementations.
 
-## Plateau stress test
+The wheel matches 183 public Python names and their inspectable signatures. The installed ESM and CommonJS modules each expose the same 253 runtime names as upstream. Both declaration files match byte for byte. The checks intercept native calls and WASM exports for all [24 metrics](../scale24/metrics.json), compare values, exercise edge cases, and simulate unavailable runtimes. Python checks also rerun all 24 with Blood disabled. Sharpe and Sortino use upstream risk-free alignment before dispatch so explicit excess returns take the same numerical path.
+
+The installed npm package matched the upstream sweep on 2,000 sampled points from 1,002,500,000 possible configurations. This checks the sampled planner and results. It does not time a billion evaluations.
+
+## Historical performance measurements
+
+The timings below were collected with the blood.1 candidates. Repeating the measurement commands above uses the newly built packages. Run the checks first and keep the historical data separate when comparing versions.
+
+### Plateau stress test
 
 [Comparison chart](chart.html) · [Reference and packed measurements](../library/sweep.json) · [Installed npm measurements](sweep.json)
 
@@ -50,7 +60,7 @@ For every run, all four scores per point, winning index 2,238 and five robustnes
 
 Blood batches the scoring loop instead of constructing a detailed backtest result for each point. The difference between packed and public WASM medians was about 0.43 seconds. Most elapsed time remains in scoring. The public API speedup is 2.73× for this workload and does not predict HRP or other fallback performance.
 
-## Native call overhead
+### Native call overhead
 
 [Raw paired timings](native.json) use CPU 19 and five alternating pairs after parity checks. The driver loads original function definitions alongside the installed wheel, using the same dependencies and data. Numbers are median milliseconds per call. Drawdown uses 63 prices per window. Sharpe uses the optional native route.
 

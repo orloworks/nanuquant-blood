@@ -15,6 +15,8 @@ export function bloodSweep(
   x: number[][],
   extra: number[][],
 ) {
+  if (!Reflect.get(globalThis, "WebAssembly") || typeof atob !== "function")
+    return;
   const metrics = getConfig();
   if (
     metrics.ddof !== 1 ||
