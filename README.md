@@ -1,10 +1,47 @@
 # NanuQuant Blood
 
-[NanuQuant for Python](https://github.com/orloworks/nanuquant) · [NanuQuant TS](https://github.com/orloworks/nanuquant-ts) · [Quickstart](docs/quickstart.md) · [Benchmark data](hybrid/RESULTS.md)
+[NanuQuant for Python](https://github.com/orloworks/nanuquant) · [NanuQuant TS](https://github.com/orloworks/nanuquant-ts) · [Install](#install) · [Build from source](docs/quickstart.md) · [Benchmark data](hybrid/RESULTS.md)
 
 Compute 24 return, risk and performance statistics in one call. NanuQuant Blood keeps the Python and TypeScript APIs, shares calculations in [Blood](https://github.com/anomalyco/blood) and falls back to the original implementations for unsupported cases.
 
 > **Experimental** · The pinned Blood compiler is pre-alpha. Review [production risks and rollback](#production-status-and-blood-before-10) before deployment.
+
+## Install
+
+The published packages can coexist with the original libraries. Both include the compiled Blood code. You can call `report24` without installing a compiler.
+
+### Python · [nanuquant-blood on PyPI](https://pypi.org/project/nanuquant-blood/)
+
+Version 0.4.0 requires Python 3.10+ on Linux x86-64 with glibc 2.36 or later.
+
+```sh
+python -m pip install nanuquant-blood
+```
+
+```python
+import nanuquant_blood as nq
+import polars as pl
+
+returns = pl.Series("returns", [0.01, -0.02, 0.015, 0.004])
+report = nq.report24(returns)
+print(report["sharpe"], report["max_drawdown"])
+```
+
+### TypeScript · [nanuquant-blood-ts on npm](https://www.npmjs.com/package/nanuquant-blood-ts)
+
+The npm package includes WebAssembly and supports ES modules and CommonJS.
+
+```sh
+npm install nanuquant-blood-ts
+```
+
+```ts
+import { report24 } from "nanuquant-blood-ts";
+
+const returns = [0.01, -0.02, 0.015, 0.004];
+const report = report24(returns);
+console.log(report.sharpe, report.maxDrawdown);
+```
 
 ## Current source bindings
 
@@ -73,26 +110,7 @@ Use [`report24`](docs/report24.md) for the full set of daily metrics. Existing s
 - **Validate on the destination.** We tested Linux x86-64 and Node. Browser performance, other operating systems and sustained concurrent production workloads remain unverified. The [standalone rewrite](pure/README.md) still fails compatibility tests. Only the hybrid packages are candidates for integration.
 - **Keep the original packages available.** Fallbacks cover recognized unsupported inputs and runtime availability. They cannot catch a silent numerical error or recover from a native process crash. Compare representative outputs against the pinned upstream versions in a separate process before switching traffic. On divergence, stop the rollout and restore the previous packages. [Rollout and rollback](docs/production.md).
 
-## Try it
-
-[Build and install in an isolated environment](docs/quickstart.md). Both examples request a full report and read annualized Sharpe and signed maximum drawdown.
-
-```python
-import nanuquant as nq
-import polars as pl
-
-returns = pl.Series("returns", [0.01, -0.02, 0.015, 0.004])
-report = nq.report24(returns)
-print(report["sharpe"], report["max_drawdown"])
-```
-
-```ts
-import { report24 } from "nanuquant-ts";
-
-const returns = [0.01, -0.02, 0.015, 0.004];
-const report = report24(returns);
-console.log(report.sharpe, report.maxDrawdown);
-```
+## Compatibility checks
 
 The [compatibility checks](compat/RESULTS.md) matched 183 Python public names and inspectable signatures, 253 JavaScript exports and their TypeScript declarations. Both packages add report24. They observed all 24 benchmark metrics reaching Blood on eligible inputs. The installed Python wheel passed 1,861 upstream tests with one skip. The staged TypeScript source passed 1,856 with five skips. Installed ESM and CommonJS packages also passed dispatch and fallback checks.
 
