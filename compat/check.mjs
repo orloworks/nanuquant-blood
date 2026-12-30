@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const cjs = require("nanuquant-ts");
 assert.deepEqual(
   Object.keys(candidate).sort(),
-  [...Object.keys(reference), "report24", "pathSensitivity", "horizonRisk", "reverseStressTest", "sharpeDecision", "oosSharpeDecisions", "counterexampleSearch"].sort(),
+  [...Object.keys(reference), "report24", "pathSensitivity", "horizonRisk", "reverseStressTest", "sharpeDecision", "oosSharpeDecisions", "counterexampleSearch", "strategyFragilityReport", "strategyReplay"].sort(),
 );
 const x = Array.from({ length: 4 }, (_, i) =>
   Array.from(
@@ -61,6 +61,12 @@ for (const ext of ["d.ts", "d.mts"]) {
       /declare const metrics: \{[\s\S]*?declare function report24[^;]+;\n\n/,
       "",
     )
+    .replace(/interface ExecutionScenario [\s\S]*?declare function strategyReplay[^;]+;\n\n/, "")
+    .replace(/type (ExecutionScenario|ReplayBar|ReplayComparison|ReplayRun|ReplayState|StrategyReplay|StrategyReplayOptions), /g, "")
+    .replace(", strategyReplay, ", ", ")
+    .replace(/interface StrategyPositions [\s\S]*?declare function strategyFragilityReport[^;]+;\n\n/, "")
+    .replace(/type (FragilityScenario|PositionSummary|StrategyFragilityOptions|StrategyFragilityReport|StrategyPositions|TradingActivity), /g, "")
+    .replace(", strategyFragilityReport, ", ", ")
     .replace(/interface CounterexampleOptions [\s\S]*?declare function counterexampleSearch[^;]+;\n\n/, "")
     .replace(/type Counterexample(Options|Result), /g, "")
     .replace(", counterexampleSearch, ", ", ")
@@ -84,6 +90,25 @@ const observed = [];
 const corpus = JSON.parse(readFileSync("../../tests/fixtures/risk_diagnostics_v1.json"));
 const camel = (name) => name.replace(/_(.)/g, (_, c) => c.toUpperCase());
 function checkReplay(api, accelerated) {
+  const { positions } = JSON.parse(readFileSync("../../tests/fixtures/strategy_fragility_v1.json"));
+  const repeat = rows => Array(42).fill(rows).flat();
+  observed.length = 0;
+  const report = api.strategyFragilityReport({
+    ...positions, weights: repeat(positions.weights), assetReturns: repeat(positions.assetReturns),
+  }, { horizons: [3], stressReturns: Array(80).fill([-0.03, 0.01]).flat(), lossBudget: 0.03 });
+  assert.equal(report.positions.sideFlips, 84);
+  assert.equal(report.positions.meanNet, 0);
+  assert.ok(report.trading.breakEvenExtraBps > 0 && report.trading.breakEvenExtraBps < 10);
+  assert.deepEqual(observed, accelerated ?
+    [...Array(4).fill(operations.horizon_risk[0]), operations.stress_interval[0]] : []);
+  observed.length = 0;
+  const path = api.strategyReplay(
+    [[-0.06, 0.04], ...Array(251).fill([0.005, 0])],
+    () => state => state.drawdown < -0.04 ? [0, 0] : [0.5, -0.5],
+    { horizons: [3] },
+  );
+  assert.equal(path.scenarios[0].changedDecisions, 251);
+  assert.deepEqual(observed, accelerated ? Array(3).fill(operations.horizon_risk[0]) : []);
   const sample = corpus.replays[0].returns;
   observed.length = 0;
   const winner = api.counterexampleSearch(sample, { horizons: [10], maxCandidates: 200 });
@@ -226,7 +251,7 @@ WebAssembly.Instance = class extends Instance {
 for (const api of [candidate, cjs]) {
   assert.deepEqual(
     Object.keys(api).sort(),
-    [...Object.keys(reference), "report24", "pathSensitivity", "horizonRisk", "reverseStressTest", "sharpeDecision", "oosSharpeDecisions", "counterexampleSearch"].sort(),
+    [...Object.keys(reference), "report24", "pathSensitivity", "horizonRisk", "reverseStressTest", "sharpeDecision", "oosSharpeDecisions", "counterexampleSearch", "strategyFragilityReport", "strategyReplay"].sort(),
   );
   checkReplay(api, true);
   for (const input of [data, new Float64Array(data)]) {

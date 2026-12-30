@@ -43,7 +43,18 @@ const report = report24(returns);
 console.log(report.sharpe, report.maxDrawdown);
 ```
 
-**In development** · [Path replay and the risk diagnostics plan](docs/risk-diagnostics-plan.md)
+**In development** · [Strategy-aware replay](docs/strategy-replay.md) gives
+each algorithm its own fills, equity and drawdown history. The
+[SPY/QQQ rerun](docs/strategy-replay-example.md) shows how changed sizing
+affects the result under delayed trades, partial fills and higher fees.
+
+The [Strategy Fragility Report](docs/strategy-fragility.md)
+uses bar-by-bar long/short targets or realized net returns and fill volume.
+It estimates the extra execution cost that would erase a gain and replays a
+one-bar delay with new trades, fees and borrow. The [example](docs/strategy-fragility-example.md)
+uses two ETFs that switch sides during the sample.
+
+[Path replay and the risk diagnostics plan](docs/risk-diagnostics-plan.md)
 show how a strategy can recover in 1 or 201 sessions with the same 24 headline
 metrics. Ten-period expected shortfall changes from 0.19% to 2.34% in the same
 example. [Bounded search](docs/risk-diagnostics-plan.md#p5--bounded-search)

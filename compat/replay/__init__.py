@@ -65,6 +65,8 @@ def install_python(pkg):
 """,
     )
     shutil.copy(HERE / "paths.py", advanced)
+    shutil.copy(HERE / "fragility_report.py", advanced)
+    shutil.copy(HERE / "strategy_replay.py", advanced)
     install_search(
         advanced / "search.py",
         [
@@ -95,6 +97,31 @@ def install_python(pkg):
     names = ["PathEpisode", "PathSensitivity", "PathSummary", "path_sensitivity"]
     for directory, module in [(advanced, ".paths"), (pkg, ".advanced")]:
         with (directory / "__init__.py").open("a") as out:
+            fragility = ".fragility_report" if directory == advanced else ".advanced"
+            report = [
+                "FragilityScenario",
+                "PositionSummary",
+                "StrategyFragilityReport",
+                "StrategyPositions",
+                "TradingActivity",
+                "strategy_fragility_report",
+            ]
+            out.write(
+                f"\nfrom {fragility} import {', '.join(report)}\n__all__.extend({report!r})\n"
+            )
+            strategy = ".strategy_replay" if directory == advanced else ".advanced"
+            replay = [
+                "ExecutionScenario",
+                "ReplayBar",
+                "ReplayComparison",
+                "ReplayRun",
+                "ReplayState",
+                "StrategyReplay",
+                "strategy_replay",
+            ]
+            out.write(
+                f"\nfrom {strategy} import {', '.join(replay)}\n__all__.extend({replay!r})\n"
+            )
             search = ".search" if directory == advanced else ".advanced"
             out.write(
                 f"\nfrom {search} import CounterexampleResult, counterexample_search\n"
@@ -166,6 +193,8 @@ def install_ts(src):
     with (core / "stress.ts").open("a") as out:
         out.write('\nimport { tryStress } from "./accelerate";\n')
     shutil.copy(HERE / "paths.ts", core)
+    shutil.copy(HERE / "fragilityReport.ts", core)
+    shutil.copy(HERE / "strategyReplay.ts", core)
     install_search(
         core / "search.ts",
         [
@@ -213,4 +242,14 @@ def install_ts(src):
         out.write('export { counterexampleSearch } from "./core/search";\n')
         out.write(
             'export type { CounterexampleOptions, CounterexampleResult } from "./core/search";\n'
+        )
+        out.write('export { strategyFragilityReport } from "./core/fragilityReport";\n')
+        out.write(
+            'export type { FragilityScenario, PositionSummary, StrategyFragilityOptions, '
+            'StrategyFragilityReport, StrategyPositions, TradingActivity } from "./core/fragilityReport";\n'
+        )
+        out.write('export { strategyReplay } from "./core/strategyReplay";\n')
+        out.write(
+            'export type { ExecutionScenario, ReplayBar, ReplayComparison, ReplayRun, '
+            'ReplayState, StrategyReplay, StrategyReplayOptions } from "./core/strategyReplay";\n'
         )

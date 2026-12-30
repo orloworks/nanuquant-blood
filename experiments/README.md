@@ -23,6 +23,20 @@ after installation. Use the registry interpreter and
 packages. The raw Blood operation screens drawdowns inside the P5 baseline.
 The hosts validate the proposals and reconstruct the reports.
 
+## Daily long/short example
+
+Run `.work/release-venv/bin/python experiments/strategy_fragility.py` to
+reproduce the [SPY/QQQ report](../docs/strategy-fragility-example.md) from
+the offline cache. For the separately installed packages, use
+`.work/registry-check/venv/bin/python experiments/strategy_fragility.py --registry`.
+The [guide](../docs/strategy-fragility.md) covers bar timing and turnover.
+
+For a strategy that resizes when drawdown crosses a threshold, run
+`.work/release-venv/bin/python experiments/strategy_replay.py`. The
+[replay example](../docs/strategy-replay-example.md) compares the submissions
+from the original account with new decisions from each stressed account.
+The installed packages also accept `--registry` with the registry interpreter.
+
 ## Historical pilot
 
 Run `.work/release-venv/bin/python experiments/history.py > pilot.jsonl`

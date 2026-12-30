@@ -7,6 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path("tests/fixtures/risk_diagnostics_v1.json")
+STRATEGY = Path("tests/fixtures/strategy_fragility_v1.json")
+REPLAY = Path("tests/fixtures/strategy_replay_v1.json")
 MANIFEST = ROOT / "tests/fixtures/risk_diagnostics_v1.manifest.json"
 
 
@@ -17,6 +19,8 @@ def check(path, expected):
 
 def verify(hosts=None):
     manifest = json.loads(MANIFEST.read_text())
+    check(ROOT / REPLAY, manifest["strategy_replay_sha256"])
+    check(ROOT / STRATEGY, manifest["strategy_fragility_sha256"])
     check(ROOT / FIXTURE, manifest["fixture_sha256"])
     corpus = json.loads((ROOT / FIXTURE).read_text())
     if corpus["profile"]["metrics"] != json.loads(
@@ -40,6 +44,8 @@ def verify(hosts=None):
             check(pinned, manifest["fixture_sha256"])
         if hosts:
             source = hosts / host["repository"]
+            check(source / REPLAY, manifest["strategy_replay_sha256"])
+            check(source / STRATEGY, manifest["strategy_fragility_sha256"])
             check(source / FIXTURE, manifest["fixture_sha256"])
     print("Risk diagnostics fixtures and replay modules verified")
 

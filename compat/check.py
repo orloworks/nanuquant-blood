@@ -64,7 +64,12 @@ def surface(path):
 
 
 candidate = json.loads(surface(""))
-for added in ["counterexample_search", "CounterexampleResult", "sharpe_decision", "oos_sharpe_decisions", "SharpeDecision", "OosSharpeDecisions", "reverse_stress_test", "ReverseStressResult", "StressOffset", "horizon_risk", "HorizonRisk", "report24", "path_sensitivity", "PathEpisode", "PathSummary", "PathSensitivity"]:
+for added in [
+    "strategy_replay", "ExecutionScenario", "ReplayBar", "ReplayComparison",
+    "ReplayRun", "ReplayState", "StrategyReplay",
+    "strategy_fragility_report", "FragilityScenario", "PositionSummary",
+    "StrategyFragilityReport", "StrategyPositions", "TradingActivity",
+    "counterexample_search", "CounterexampleResult", "sharpe_decision", "oos_sharpe_decisions", "SharpeDecision", "OosSharpeDecisions", "reverse_stress_test", "ReverseStressResult", "StressOffset", "horizon_risk", "HorizonRisk", "report24", "path_sensitivity", "PathEpisode", "PathSummary", "PathSensitivity"]:
     assert candidate.pop(added)
 assert candidate == json.loads(surface("import sys; sys.path.insert(0,'.work/py')\n"))
 names = json.loads(Path("scale24/metrics.json").read_text())
@@ -148,6 +153,48 @@ with patch.object(_blood, "compute", wraps=_blood.compute) as compute:
     assert nq.counterexample_search(near, horizons=[2], max_candidates=1).accepted == 0
     compute.assert_not_called()
 print("Search dispatch, scalar checks and disabled backend passed")
+# A full long/short replay should reuse accelerated window and mixture kernels.
+case = json.loads(Path("tests/fixtures/strategy_fragility_v1.json").read_text())["positions"]
+
+
+def frame(key):
+    return pl.DataFrame(case[key] * 42, orient="row", strict=False)
+
+
+book = nq.StrategyPositions(
+    frame("weights"), frame("assetReturns"), case["costBps"], case["shortBorrowBpsPerBar"]
+)
+args = dict(horizons=[3], stress_returns=pl.Series([-0.03, 0.01] * 80), loss_budget=0.03)
+with patch.object(_blood, "compute", wraps=_blood.compute) as compute:
+    fast = nq.strategy_fragility_report(book, **args)
+    assert fast.positions.side_flips == 84 and fast.positions.mean_net == 0
+    assert [c.args[0] for c in compute.call_args_list] == ["horizon_risk"] * 4 + ["stress_interval"]
+    compute.reset_mock()
+    with patch.dict(os.environ, NANUQUANT_BLOOD="0"):
+        slow = nq.strategy_fragility_report(book, **args)
+    compute.assert_not_called()
+    assert fast.trading.break_even_extra_bps == slow.trading.break_even_extra_bps
+    assert fast.reverse_stress[0].interval == slow.reverse_stress[0].interval
+    for a, b in zip((fast.baseline, fast.delayed, fast.without_best, fast.trading.at_extra_cost),
+                    (slow.baseline, slow.delayed, slow.without_best, slow.trading.at_extra_cost)):
+        np.testing.assert_allclose(a.horizons[0], b.horizons[0], rtol=1e-9, atol=1e-12)
+print("Strategy fragility report, native dispatch and disabled backend passed")
+# One native risk pass per distinct path, including the fixed-decision control.
+def replay_factory():
+    return lambda s: [0, 0] if s.drawdown < -0.04 else [0.5, -0.5]
+
+
+moves = pl.DataFrame({"x": [-0.06] + [0.005] * 251, "y": [0.04] + [0.0] * 251})
+with patch.object(_blood, "compute", wraps=_blood.compute) as compute:
+    replay = nq.strategy_replay(moves, replay_factory, horizons=[3])
+    assert replay.scenarios[0].changed_decisions == 251
+    assert [c.args[0] for c in compute.call_args_list] == ["horizon_risk"] * 3
+    compute.reset_mock()
+    with patch.dict(os.environ, NANUQUANT_BLOOD="0"):
+        fallback = nq.strategy_replay(moves, replay_factory, horizons=[3])
+    compute.assert_not_called()
+    assert replay.scenarios[0].feedback_return_delta == fallback.scenarios[0].feedback_return_delta
+print("Strategy replay used native horizon risk for all three paths and matched fallback")
 windows = [pl.Series(c["returns"]) for c in corpus["sharpe"]] + [pl.Series([0., 0.])]
 for case in corpus["sharpe"] + corpus["decision_edges"]:
     sample = pl.Series(case["returns"])

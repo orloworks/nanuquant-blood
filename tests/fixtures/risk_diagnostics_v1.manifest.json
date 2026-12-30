@@ -10,7 +10,9 @@
         "nanuquant/advanced/stress.py": "fd2ebe3a54e3440a9ebff8397699973cb8a9c00808d1ca66ab61ae3ac97aeab4",
         "nanuquant/advanced/search.py": "82fff5adea29af05dbceab43278dd526e1442f1849f14c4a07d13175de137004",
         "nanuquant/advanced/decisions.py": "e1a313d756f0dd009bec238780428d26c37e82e4420644bdaece9293ed491a7c",
-        "nanuquant/advanced/_exact.py": "72cb0cbbd9cbd65dab5e1479a4d2e63aee1a59f2e21135f50469028a8e60d67c"
+        "nanuquant/advanced/_exact.py": "72cb0cbbd9cbd65dab5e1479a4d2e63aee1a59f2e21135f50469028a8e60d67c",
+        "nanuquant/advanced/fragility_report.py": "c2e54d9d519505e1616fb5342dfc92620625d3f53839c6773072e1be19cf547e",
+        "nanuquant/advanced/strategy_replay.py": "d85be3c66b5a2d1be49cf7c55b9b57cb80ac6d6c829678ca3a1da195749d51ae"
       },
       "experiments": {
         "example.json": "f2e61b360e313269c3b6c71a3bf1ef2f8b79b286d1bc7bc49c002130977d7b62",
@@ -28,7 +30,9 @@
         "src/core/stress.ts": "1a9753d14c0bae459548f39453e9728fa2ef33f3b97266ee1822d9318ca6db88",
         "src/core/search.ts": "c8bb5891acd2a75245b0792edb8180a597752c04f94a0b208545b4aefe457039",
         "src/core/decisions.ts": "d5eb3423414f1863da29473019312a4507463ae7320b85155de32c49608c5471",
-        "src/core/exact.ts": "5a194bad8ba5e377cd96bbb31f5dc5bedcc19bd8461e22bdb0f036ea46f71a15"
+        "src/core/exact.ts": "5a194bad8ba5e377cd96bbb31f5dc5bedcc19bd8461e22bdb0f036ea46f71a15",
+        "src/core/fragilityReport.ts": "135834d41b6d388b044fd49e4371bcbfda3a54462a41f921b345a462f0bba37a",
+        "src/core/strategyReplay.ts": "00ac82fc786ade1bc2ff5cdcc9183b9cc6f648cf96819d40a25c79e4375d9f72"
       },
       "experiments": {
         "example.json": "f2e61b360e313269c3b6c71a3bf1ef2f8b79b286d1bc7bc49c002130977d7b62",
@@ -37,5 +41,7 @@
         "scenarios.ts": "09a69b6291553da500894a9384f6308cc1d71ffefee834471b08a140589c1ee8"
       }
     }
-  }
+  },
+  "strategy_fragility_sha256": "30ddae44ea23b00f561e53bf9bb57fc623d246ab2728df404dda12b2aead5255",
+  "strategy_replay_sha256": "e1638ff77509209ae5c452e620e76c515fe5702ea5676de88a2b997560282b03"
 }

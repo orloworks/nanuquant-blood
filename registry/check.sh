@@ -30,4 +30,5 @@ npm publish --ignore-scripts --dry-run --access public dist/registry/npm/*.tgz
 npm install --ignore-scripts --no-audit --no-fund --prefix "$check" "$PWD"/dist/registry/npm/*.tgz "$PWD/.work/ts"
 sed 's/nanuquant-ts/nanuquant-blood-ts/g' compat/check.mjs > "$check/check.mjs"
 (cd "$check" && node check.mjs)
+(cd "$check" && "$check/venv/bin/python" ../../compat/replay/strategy.py --registry)
 "$check/venv/bin/python" experiments/check.py --registry
