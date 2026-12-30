@@ -59,7 +59,7 @@ def build_python():
     shutil.copytree(
         dist / "_blood_bridge",
         binding / "_blood_bridge",
-        ignore=shutil.ignore_patterns("__pycache__"),
+        ignore=shutil.ignore_patterns("__pycache__", "*.so", "_accelerated.c"),
     )
     for item in [
         "nanuquant.h",
@@ -108,7 +108,7 @@ __commit_id__ = commit_id = None
                          dtype=pl.Float64)
     if arr.shape[0] >= period:\n        windows = sliding_window_view(arr, period)\n        rows = max(1, _MDD_BLOCK_FLOATS // period)""",
     )
-    subprocess.run(["uv", "build", "--wheel", "--out-dir", out], cwd=dst, check=True)
+    subprocess.run([work / "py/.venv/bin/python", "compat/wheels.py", dst, out], check=True)
 
 
 def build_ts():

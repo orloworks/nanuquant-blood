@@ -7,17 +7,17 @@ This is an experimental port for Linux x86-64, macOS arm64 and WebAssembly. Bloo
 ## Shared bindings
 
 `library/build.sh` stages the checksum-pinned Blood Bridge adapter and the
-compiler-generated C header. Builds cache the source archive under `.work`.
-Set `BLOOD_BRIDGE_SRC` to a local checkout for offline development.
-Packaged consumers need no separate Bridge installation.
+compiler-generated C header. The build verifies the archive in `vendor/`.
+Set `BLOOD_BRIDGE_SRC` to test a local checkout or `NQ_BUILD_PYTHON` to select
+the CPython interpreter with NumPy and development headers. The default is
+`.work/py/.venv/bin/python`. Packaged consumers need no separate Bridge install.
 
 The generated adapter checks native signatures and Wasm export arities.
-It owns scratch for general registry calls, multi-series batches and
-the fused report. Fixed-size single-series metrics and selected unary
-transforms call the checked exports directly to avoid unnecessary layout
-construction and copies. Optimizer callbacks and simulation state remain
-specific to NanuQuant. The [paired benchmark](../hybrid/bridge) exercises
-both the generated adapter and these specializations.
+The registry, batch and fused report paths share the compiled CPython adapter.
+Set `BLOOD_BRIDGE_DISABLE_FAST=1` before import to use ctypes. Optimizer callbacks
+and simulation state remain specific to NanuQuant. The compatibility and
+registry builds also produce a platform wheel without the CPython extension.
+The [paired benchmark](../hybrid/bridge) covers the earlier implementation.
 
 ### Polars rounding and Sharpe
 
@@ -52,7 +52,7 @@ This fetches and checks out the pinned dependencies via [setup.sh](../setup.sh),
 ## Use a local package
 
 ```sh
-uv pip install dist/nanuquant_blood-0.1.0-py3-none-linux_x86_64.whl
+uv pip install dist/nanuquant_blood-0.1.0-cp*.whl
 npm install ./dist/nanuquant-blood-0.1.0.tgz
 ```
 

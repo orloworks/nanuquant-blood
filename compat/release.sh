@@ -15,7 +15,7 @@ python3 compat/build.py
 mkdir -p dist/releases
 stage=$(mktemp -d dist/releases/.staging-XXXXXXXX)
 trap 'rm -rf "$stage"' EXIT
-cp "dist/compat/nanuquant-0.17.0+$version-py3-none-linux_x86_64.whl" \
+cp "dist/compat/nanuquant-0.17.0+$version-"*-linux_x86_64.whl \
    "dist/compat/nanuquant-ts-3.2.0-$version.tgz" "$stage/"
 {
   echo "source $revision"

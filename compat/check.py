@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 import numpy as np
 import polars as pl
@@ -23,6 +23,7 @@ metrics_summary = reports.metrics_summary
 generate_html_report = reports.generate_html_report
 
 assert "site-packages" in Path(nq.__file__).parts
+assert len(_blood._bridge._fast) == 3
 assert nq.__version__ == ("0.4.0" if registry else "0.17.0+blood.4")
 prices = pl.Series("close", [100.0, 90.0, 110.0, 88.0])
 with patch.object(_blood, "compute", wraps=_blood.compute) as compute:
@@ -127,14 +128,13 @@ with patch("ctypes.CDLL", side_effect=OSError("unsupported host")) as loader:
 )
 
 # One native invocation, borrowed read-only storage and no stale results.
-fn = _blood._lib.nq_report24
-with patch.object(_blood._lib, "nq_report24", wraps=fn) as invoke:
+fn = _blood._bridge._fast["report24"]
+with patch.dict(_blood._bridge._fast, report24=(invoke := Mock(wraps=fn))):
     with patch.object(_blood, "compute", side_effect=AssertionError("scalar dispatch")):
         result = nq.report24(x)
         invoke.assert_called_once()
         assert (
-            invoke.call_args.args[0]
-            == x.to_numpy().ctypes.data
+            invoke.call_args.args[0].ctypes.data == x.to_numpy().ctypes.data
         )
         assert list(result) == names
         np.testing.assert_allclose(list(result.values()), values, rtol=1e-9, atol=1e-12)
@@ -166,7 +166,7 @@ np.testing.assert_allclose(
     list(second.values()), list(reference.values()), rtol=1e-9, atol=1e-12
 )
 with patch.object(
-    _blood._lib, "nq_report24", side_effect=AssertionError("unexpected fusion")
+    _blood._bridge, "report24", side_effect=AssertionError("unexpected fusion")
 ):
     with patch.dict(os.environ, NANUQUANT_BLOOD_SHARPE="0"):
         nq.report24(mutable)
@@ -194,7 +194,7 @@ for report in (metrics_summary, full_metrics):
     for settings in ({}, {"periods_per_year": 52}, {"risk_free_rate": 0.02}):
         with patch.dict(os.environ, NANUQUANT_BLOOD="0"):
             expected = report(sample, sample.reverse(), **settings)
-        with patch.object(_blood._lib, "nq_report24", wraps=fn) as invoke:
+        with patch.dict(_blood._bridge._fast, report24=(invoke := Mock(wraps=fn))):
             actual = report(sample, sample.reverse(), **settings)
             assert invoke.call_count == (0 if settings else 1)
         if report is full_metrics:
@@ -224,7 +224,7 @@ expected_full, expected_summary = json.loads(original)
 compare_report(full_metrics(sample).to_dict(), expected_full)
 compare_report(metrics_summary(sample), expected_summary)
 
-with patch.object(_blood._lib, "nq_report24", wraps=fn) as invoke:
+with patch.dict(_blood._bridge._fast, report24=(invoke := Mock(wraps=fn))):
     assert "<html" in generate_html_report(sample)
     invoke.assert_called_once()
 print("Pinned Python reports matched and HTML dispatch passed")

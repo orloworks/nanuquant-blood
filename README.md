@@ -8,9 +8,10 @@ Compute 24 return, risk and performance statistics in one call. NanuQuant Blood 
 
 ## Current source bindings
 
-The Python and Wasm bindings include a pinned [Blood Bridge](https://github.com/orloworks/blood-bridge/commit/f80f3f7dc7fe0a953e502faee6e9f314567ab8c9)
-runtime. The [binding benchmark](hybrid/bridge) compares the current source with
-the previous hand-written adapters using the same compiled kernels. The
+The Python and Wasm bindings use the [Blood Bridge](https://github.com/orloworks/blood-bridge)
+source snapshot pinned in `vendor/`. CPython wheels include a generated native
+adapter. Set `BLOOD_BRIDGE_DISABLE_FAST=1` before import to use ctypes.
+The historical [binding benchmark](hybrid/bridge) predates this change. The
 release measurements below describe the original blood.4 build.
 
 ## blood.4 benchmarks

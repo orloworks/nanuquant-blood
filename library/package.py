@@ -1,6 +1,6 @@
 """Assemble a platform wheel for the C ABI and a typed ESM package."""
 
-import json, re, shutil, subprocess, tempfile
+import json, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 dist = Path("dist").resolve()
@@ -184,7 +184,7 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copytree(
         dist / "_blood_bridge",
         pkg / "_blood_bridge",
-        ignore=shutil.ignore_patterns("__pycache__"),
+        ignore=shutil.ignore_patterns("__pycache__", "*.so"),
     )
     shutil.copy(dist / "nanuquant_blood.py", pkg / "__init__.py")
     with (pkg / "__init__.py").open("a") as init:
@@ -212,23 +212,32 @@ with tempfile.TemporaryDirectory() as tmp:
     ]:
         shutil.copy(dist / f, pkg)
     (root / "pyproject.toml").write_text("""[build-system]
-requires = ["setuptools==80.9.0","wheel==0.45.1"]
+requires = ["setuptools==80.9.0","wheel==0.45.1","numpy>=2.0,<3"]
 build-backend = "setuptools.build_meta"
 """)
-    (root / "setup.py").write_text("""from setuptools import setup
-from wheel.bdist_wheel import bdist_wheel
+    (root / "setup.py").write_text("""from setuptools import Extension, setup
+from setuptools.command.bdist_wheel import bdist_wheel
+import numpy as np
+import platform
+import sys
+
 class NativeWheel(bdist_wheel):
-    def finalize_options(self):
-        super().finalize_options()
-        self.root_is_pure = False
     def get_tag(self):
-        return 'py3', 'none', super().get_tag()[2]
-setup(name='nanuquant-blood', version='0.1.0', python_requires='>=3.9',
+        python, abi, target = super().get_tag()
+        # A universal CPython can compile a dual-architecture adapter while
+        # the Blood library still only implements the host architecture.
+        if sys.platform == "darwin":
+            target = target.replace("universal2", platform.machine())
+        return python, abi, target
+
+setup(cmdclass={"bdist_wheel": NativeWheel}, name='nanuquant-blood', version='0.1.0', python_requires='>=3.9',
     install_requires=['polars>=1.21.0','numpy>=1.24'], packages=['nanuquant_blood', 'nanuquant_blood._blood_bridge'], package_data={'nanuquant_blood._blood_bridge':['LICENSE', 'adapter.json'],'nanuquant_blood':['*.so','*.h','*.json','NOTICE','LICENSE*']},
-    cmdclass={'bdist_wheel': NativeWheel})
+    ext_modules=[Extension("nanuquant_blood._blood_bridge._accelerated",
+        ["nanuquant_blood/_blood_bridge/_accelerated.c"],
+        include_dirs=[np.get_include()], libraries=['dl'] if sys.platform=='linux' else [])])
 """)
     subprocess.run(
-        ["uv", "build", "--wheel", "--out-dir", str(dist), "--quiet"],
+        ["uv", "build", "--python", sys.executable, "--wheel", "--out-dir", str(dist), "--quiet"],
         cwd=tmp,
         check=True,
     )

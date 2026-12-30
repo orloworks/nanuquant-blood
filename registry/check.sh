@@ -6,7 +6,7 @@ rm -rf "$check"
 mkdir -p "$check"
 uvx twine check --strict dist/registry/pypi/*.whl
 uv venv --python 3.12 "$check/venv"
-uv pip install --python "$check/venv/bin/python" dist/registry/pypi/*.whl
+uv pip install --python "$check/venv/bin/python" dist/registry/pypi/*-cp312-*.whl
 "$check/venv/bin/python" -c 'import nanuquant_blood as nq, numpy as np; assert len(nq.report24(np.array([.01,-.02,.015,.004]))) == 24'
 for first in nanuquant nanuquant_blood; do
   PYTHONPATH="$PWD/.work/py" "$check/venv/bin/python" - "$first" <<'PY'

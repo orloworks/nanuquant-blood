@@ -5,7 +5,8 @@ cd "$(dirname "$0")/.."
 base=$PWD/.work
 venv=$base/release-venv
 (cd .work/py && UV_PROJECT_ENVIRONMENT="$venv" uv sync --frozen --extra dev --extra reports --no-install-project --python "${NQ_PYTHON:-3.12.16}")
-uv pip install --python "$venv/bin/python" --reinstall --no-deps dist/compat/nanuquant-0.17.0+blood.4-*.whl
+tag=$("$venv"/bin/python -c 'import sys; print("cp%d%d" % sys.version_info[:2])')
+uv pip install --python "$venv/bin/python" --reinstall --no-deps dist/compat/nanuquant-0.17.0+blood.4-"$tag"-*.whl
 "$venv/bin/python" compat/check.py
 rm -rf "$base/release-check"
 mkdir -p "$base/release-check"

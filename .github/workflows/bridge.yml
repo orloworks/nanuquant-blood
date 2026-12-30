@@ -35,7 +35,7 @@ jobs:
         run: |
           py=.work/py/.venv/bin/python
           "$py" parity.py --fixtures-only
-          for suite in check selection institutional integration optimizer; do
+          for suite in check bridge selection institutional integration optimizer; do
             "$py" "tests/$suite.py"
           done
           "$py" boundaries.py --library

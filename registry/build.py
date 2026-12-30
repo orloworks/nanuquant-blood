@@ -60,7 +60,7 @@ meta.write_text(
     + '[tool.hatch.build.targets.wheel]\npackages = ["nanuquant_blood"]\n\n[tool.hatch.build.hooks.custom]\n'
 )
 shutil.copy("registry/python.md", py / "README.md")
-subprocess.run(["uv", "build", "--wheel", "--out-dir", stage], cwd=py, check=True)
+subprocess.run([".work/py/.venv/bin/python", "compat/wheels.py", py, stage], check=True)
 subprocess.run(
     [
         "uvx",

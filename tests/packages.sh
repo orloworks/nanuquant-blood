@@ -5,12 +5,14 @@ root=$PWD
 stage=$(mktemp -d "$root/.work/packages-XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 cd "$stage"
-uv venv -q .venv
-uv pip install -q "$root"/dist/*.whl
+uv venv -q --python "${NQ_BUILD_PYTHON:-$root/.work/py/.venv/bin/python}" .venv
+tag=$(.venv/bin/python -c 'import sys; print("cp%d%d" % sys.version_info[:2])')
+uv pip install -q "$root"/dist/nanuquant_blood-0.1.0-"$tag"-*.whl
 .venv/bin/python - <<'PY'
 import nanuquant_blood as nq
 import json
 from pathlib import Path
+assert len(nq._bridge._fast) == 3
 assert abs(nq.comp([.1,.1])-.21)<1e-12
 profile = json.loads(Path(nq.__file__).with_name("polars-profile.json").read_text())["profile"]
 want = {"apple-arm64":9.132855891532699e16, "x86-64":9.206213342205643e16}[profile]

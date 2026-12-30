@@ -19,6 +19,7 @@ operations = json.loads((_root / "operations.json").read_text())
 _bridge = _NanuQuant(_root / "libnanuquant.so", header=_root / "nanuquant.h")
 _lib = _bridge.library
 _array = c.POINTER(c.c_double)
+_empty = np.empty(0, dtype=np.float64)
 
 
 def try_report24(values):
@@ -147,16 +148,6 @@ def _numeric(values):
 
 def _metrics(values, width):
     data = _numeric(values)
-    if len(data) == width:
-        out = (c.c_double * 5)()
-        status = _lib.metrics(data.ctypes.data, width, width, 0, out, 5)
-        if _lib.blood_last_trap_code():
-            raise RuntimeError("Blood trap in batch_metrics")
-        if status == -1:
-            raise EmptySeriesError()
-        if status != 1:
-            raise ValueError("metric failed")
-        return out[:]
     length = (len(data) // width) * 5
     result = _bridge.metrics(data, width, 0, {"capacity": length, "length": length})
     if result["status"] == -1:
@@ -201,9 +192,7 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None, bins=None):
         if x == 0:
             return []
         x = [0.0] * x
-    # Use the signature-checked exports directly for fixed unary outputs.
-    # A one-slot result needs no layout, and same-length transforms can write
-    # straight into an owned array without copying the bridge scratch.
+    # Fixed unary outputs use the same checked ABI as the full registry.
     standard = op <= 5 and p == 252 and q == 0 and rate == 0
     transform = 60 <= op <= 73 and isinstance(y, tuple) and not y
     if standard or 6 <= op <= 39 or transform:
@@ -220,39 +209,20 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None, bins=None):
         if not len(a) and not transform:
             raise EmptySeriesError()
         values = _numeric(a)
-        if transform:
-            if len(a) >= 2**27:
-                raise ValueError("request exceeds the shared 2 GiB buffer limit")
-            out = np.zeros(max(len(a), 1), dtype=np.float64)
-            rc = _lib.nq(
-                values.ctypes.data,
-                len(a),
-                None,
-                0,
-                op,
-                p,
-                q,
-                rate,
-                out.ctypes.data,
-                out.size,
-            )
-        elif standard:
-            out = c.c_double()
-            rc = _lib.metrics(values.ctypes.data, len(a), len(a), op, c.byref(out), 1)
+        if transform and len(a) >= 2**27:
+            raise ValueError("request exceeds the shared 2 GiB buffer limit")
+        count = len(a) if transform else 1
+        layout = {"length": count, "capacity": max(count, 1)}
+        if standard:
+            result = _bridge.metrics(values, len(a), op, layout)
         else:
-            out = c.c_double()
-            rc = _lib.nq(
-                values.ctypes.data, len(a), None, 0, op, p, q, rate, c.byref(out), 1
-            )
-        if _lib.blood_last_trap_code():
-            raise RuntimeError(f"Blood trap in {name}")
-        if rc == -1:
+            result = _bridge.compute(values, _empty, op, p, q, rate, layout)
+        if result["status"] == -1:
             raise EmptySeriesError()
-        if rc != 1:
+        if result["status"] != 1:
             raise ValueError(f"invalid arguments to {name}")
-        if transform:
-            return out.tolist() if len(a) else []
-        return out.value
+        out = result["values"]
+        return out.tolist() if transform else float(out[0])
     a, n = _flat(x)
     b, m = _flat(y)
     length = len(a)
