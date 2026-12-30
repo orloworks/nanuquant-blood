@@ -12,6 +12,14 @@ def name(s):
 
 
 def output(op):
+    if op == 279:
+        return "number[]"
+    if op == 278:
+        return "[-1|0|1,0|1|2|3]"
+    if op == 277:
+        return "[number,number]"
+    if op == 276:
+        return "[number,number,number,number,number,number,number,number,number]"
     if op == 260:
         return "number[]"
     if op == 258:
@@ -148,6 +156,15 @@ export interface NanuQuant {
 for k, v in json.loads((dist / "constants.json").read_text()).items():
     types += f"  readonly {k}: {json.dumps(v)}\n"
 for k, (op, *_) in ops.items():
+    if op == 279:
+        types += "  moveDrawdowns(x: Input, options: {moveIndex:number; maxCandidates:number}): number[]\n"
+        continue
+    if op == 278:
+        types += f"  sharpeRelation(x: Input, options?: {{threshold?:number}}): {output(op)}\n"
+    if op == 277:
+        types += "  stressInterval(x: Input, y: Input, options?: {lossBudget?:number; confidence?:number}): [number,number]\n"
+    if op == 276:
+        types += f"  horizonRisk(x: Input, options?: {{ horizon?: number; confidence?: number }}): {output(op)}\n"
     if op in (95, 151, 152, 153, 154, 155, 156):
         optional = "?" if op == 153 else ""
         types += f"  {name(k)}(x:number[],period{optional}:number,options?:{{percent?:boolean;annualize?:boolean;periodsPerYear?:number}}):number[]\n"
@@ -193,6 +210,7 @@ with tempfile.TemporaryDirectory() as tmp:
         )
     for name in [
         "_trades.py",
+        "_exact.py",
         "_simulation.py",
         "_institutional.py",
         "_modules.py",

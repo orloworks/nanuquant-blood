@@ -1,3 +1,4 @@
+import { sharpeRelation, stressInterval } from "./exact.mjs";
 import { createNanuQuant as attachBridge } from "./_blood_bridge/adapter.mjs";
 import { Unsupported } from "./_blood_bridge/index.mjs";
 import {
@@ -136,7 +137,7 @@ export function createNanuQuant(bytes) {
       (op >= 6 && op <= 39)
     )
       return singleSeries(a, op, periods, param, rate);
-    const [b, m] = flat(
+    let [b, m] = flat(
       (op >= 181 && op <= 188) || op === 225 || op === 227 || op === 235
         ? Array.from(y, (v) =>
             v instanceof Date ? Math.floor(+v / 86400000) : v,
@@ -147,7 +148,34 @@ export function createNanuQuant(bytes) {
       width = 0,
       scalar = true;
     let scratch = 0;
-    if (op === 260) {
+    if (op === 279) {
+      if (!a.length) throw new EmptySeriesError("empty series");
+      if (n || !Number.isSafeInteger(param) || param < 0 || param >= a.length ||
+          !Number.isSafeInteger(periods) || periods <= 0)
+        throw new MetricsError("Expected a vector, valid move index and positive budget");
+      periods = Math.min(periods, a.length);
+      scalar = false;
+      length = 2 * Math.min(periods, a.length - param - 1);
+    } else if (op === 278) {
+      if (n || !Number.isFinite(param)) throw new MetricsError("Expected a return vector and finite threshold");
+      a = numeric(a);
+      scalar = false;
+      length = 2;
+    } else if (op === 277) {
+      if (n || m || !Number.isFinite(param) || param < 0 || !Number.isFinite(rate) || rate <= 0 || rate >= 1)
+        throw new MetricsError("expected two loss vectors, nonnegative budget and confidence in (0,1)");
+      a = numeric(a).slice().sort();
+      b = numeric(b).slice().sort();
+      if (!a.every(Number.isFinite) || !b.every(Number.isFinite))
+        throw new MetricsError("stress_interval expects finite losses");
+      scalar = false;
+      length = 2;
+    } else if (op === 276) {
+      if (n || !Number.isSafeInteger(param) || !Number.isFinite(rate))
+        throw new RangeError("expected a return vector, integer horizon and finite confidence");
+      length = 9;
+      scalar = false;
+    } else if (op === 260) {
       length = Math.max(0, a.length - 1);
       scalar = false;
     } else if (op === 258) {
@@ -375,6 +403,19 @@ export function createNanuQuant(bytes) {
       rate,
       layout,
     );
+    if (op === 279 && rc === -4) throw new MetricsError("Cannot resolve drawdown at this wealth scale");
+    if (op === 279 && rc === -2) throw new MetricsError("Expected finite simple returns above -1");
+    if (op === 278) {
+      if (rc === -3) throw new InsufficientDataError(2, a.length, "sharpeRelation");
+      if (rc === -2) throw new MetricsError("Sharpe decisions require finite inputs");
+      if (rc === 0) return [sharpeRelation(a, param), param ? 2 : 1];
+    }
+    if (op === 277 && (rc === 0 || rc === 1))
+      return stressInterval(a, b, param, rate, rc ? result : undefined) ?? [-1, -1];
+    if (op === 276 && rc === -3)
+      throw new InsufficientDataError(1, 0, "complete windows of length " + param);
+    if (op === 276 && rc === -4)
+      throw new MetricsError("Holding-period product overflow or underflow");
     if (rc === -1) throw new EmptySeriesError("empty series");
     if (rc <= 0) throw new RangeError("invalid arguments to " + name);
     if (op === 240) {
@@ -565,6 +606,14 @@ export function createNanuQuant(bytes) {
         opts = y;
         y = [];
       }
+      if (name === "move_drawdowns" && opts)
+        return compute(name, x, y, { param: opts.moveIndex ?? opts.param, periods: opts.maxCandidates ?? opts.periods });
+      if (name === "sharpe_relation" && opts)
+        return compute(name, x, y, { param: opts.threshold ?? opts.param });
+      if (name === "stress_interval" && opts)
+        return compute(name, x, y, { param: opts.lossBudget ?? opts.param, rate: opts.confidence ?? opts.rate });
+      if (name === "horizon_risk" && opts)
+        return compute(name, x, y, { param: opts.horizon ?? opts.param, rate: opts.confidence ?? opts.rate });
       if (opts)
         opts = {
           ...opts,

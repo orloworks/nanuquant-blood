@@ -13,6 +13,8 @@ mkdir -p "$base/release-check"
 cp compat/check.mjs "$base/release-check/"
 npm install --ignore-scripts --no-audit --no-fund --prefix "$base/release-check" "$PWD"/dist/compat/nanuquant-ts-3.2.0-blood.4.tgz
 (cd "$base/release-check" && node check.mjs)
+(cd "$base/release-check" && "$venv/bin/python" ../../compat/replay/parity.py)
+"$venv/bin/python" experiments/check.py
 (cd "$base/release-ts" && npm run typecheck && npm test -- --minWorkers=1 --maxWorkers=4)
 cp -r "$base/py/scripts" "$base/py/tests" "$base/py/pyproject.toml" "$base/release-check/"
 (cd "$base/release-check" && "$venv/bin/python" -m pytest -o addopts= -q -rs --tb=short tests)

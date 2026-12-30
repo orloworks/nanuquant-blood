@@ -3,6 +3,21 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  sharpe-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check exact Sharpe rules and proof dependencies
+        working-directory: proofs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y elan
+          elan toolchain install "$(cat lean-toolchain)"
+          lake exe cache get Mathlib.Data.Real.Sqrt Mathlib.Tactic.Linarith Mathlib.Tactic.FieldSimp Mathlib.Tactic.Ring Mathlib.Tactic.Positivity
+          ./check.sh
   parity:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -35,7 +50,7 @@ jobs:
         run: |
           py=.work/py/.venv/bin/python
           "$py" parity.py --fixtures-only
-          for suite in check bridge selection institutional integration optimizer; do
+          for suite in check bridge selection horizon stress decisions search institutional integration optimizer; do
             "$py" "tests/$suite.py"
           done
           "$py" boundaries.py --library
@@ -49,3 +64,4 @@ jobs:
         run: |
           NQ_POLARS_PROFILE=apple-arm64 ./library/build.sh
           .work/py/.venv/bin/python tests/apple_sharpe.py
+          .work/py/.venv/bin/python tests/decisions.py

@@ -1,0 +1,84 @@
+namespace risk
+
+// Operation 276, layout v1. One observation-based horizon per call.
+// Reuse the loss scratch for the nine-field result. NaNs leave gaps in
+// the observation clock. The cutoff rank uses only complete windows.
+priv fn horizon_risk(x: [f64], period: f64, confidence: f64, mut out: [f64]) -> i32 {
+    let n = x.len()
+    if out.len() < 9 || out.len() < n || !natural(period) || period < 1.0 || !(confidence > 0.0 && confidence < 1.0) { return -2 }
+    if n == 0 { return -1 }
+    let h = period.to_u64()
+    if h > n { return -3 }
+    let gap: u64 = 0
+    let ruin: u64 = 0
+    let valid: u64 = 0
+    let worst = -std.f64.INFINITY
+    let first: u64 = 0
+    for i in 0..n {
+        let r = x[i]
+        if r != r { gap = i+1 }
+        else if r < -1.0 || r == std.f64.INFINITY { return -2 }
+        else if r == -1.0 { ruin = i+1 }
+        if i+1 >= h {
+            let start = i+1-h
+            if gap <= start {
+                let loss = -r
+                if ruin > start { loss = 1.0 }
+                else if h > 1 {
+                    let gross: f64 = 1.0
+                    for j in start..i+1 {
+                        gross *= 1.0+x[j]
+                        if !(gross >= 2.2250738585072014e-308 && gross < std.f64.INFINITY) { return -4 }
+                    }
+                    loss = 1.0-gross
+                }
+                if loss > worst {
+                    worst = loss
+                    first = start
+                }
+                out[valid] = loss
+                valid += 1
+            }
+        }
+    }
+    if valid == 0 { return -3 }
+    let size = valid.to_f64()
+    let mass = 1.0-confidence
+    let count = size*mass
+    let nearest = std.f64.floor(count+0.5)
+    if nearest > 0.0 && (size-nearest)/size == confidence { count = nearest }
+    let whole = std.f64.floor(count)
+    let rank = valid-whole.to_u64()
+    if count > whole { rank -= 1 }
+    let cutoff = select_rank(mut out,valid,0,rank)
+
+    // Sum strict exceedances, then the required fraction of the tied group.
+    let scale = if std.f64.abs(worst) > std.f64.abs(cutoff) { std.f64.abs(worst) } else { std.f64.abs(cutoff) }
+    let es = cutoff
+    if worst > cutoff {
+        let above: f64 = 0.0
+        let total: f64 = 0.0
+        let correction: f64 = 0.0
+        for i in 0..valid {
+            if out[i] > cutoff {
+                let term = out[i]/scale-correction
+                let next = total+term
+                correction = (next-total)-term
+                total = next
+                above += 1.0
+            }
+        }
+        let mean = (total+cutoff/scale*(count-above))/count
+        es = if mean >= 1.0 { scale } else if mean <= -1.0 { -scale } else { mean*scale }
+    }
+    out[0] = size
+    out[1] = (n-h+1-valid).to_f64()
+    out[2] = es
+    out[3] = cutoff
+    out[4] = mass
+    out[5] = count
+    out[6] = worst
+    out[7] = first.to_f64()
+    out[8] = (first+h).to_f64()
+    1
+}

@@ -1,0 +1,57 @@
+namespace risk
+
+// Op 277. Ascending, complete loss samples. Propose the two binding
+// thresholds. The bindings verify them exactly, including ties, or scan
+// every threshold with host integers. Never use these proposals as weights.
+priv fn stress_cutoffs(x: [f64], y: [f64], budget: f64, confidence: f64, mut z: [f64]) -> i32 {
+    if x.len() == 0 || y.len() == 0 { return -1 }
+    if z.len() < 2 || !(budget >= 0.0 && budget < std.f64.INFINITY && confidence > 0.0 && confidence < 1.0) { return -2 }
+    let m = x.len().to_f64()
+    let n = y.len().to_f64()
+    let q = 1.0-confidence
+    let i = x.len()
+    let j = y.len()
+    let sx: f64 = 0.0
+    let sy: f64 = 0.0
+    let lower: f64 = 0.0
+    let upper: f64 = 1.0
+    z[0] = x[i-1]
+    z[1] = y[j-1]
+    while i > 0 || j > 0 {
+        let a = if i > 0 { x[i-1] } else { -std.f64.INFINITY }
+        let b = if j > 0 { y[j-1] } else { -std.f64.INFINITY }
+        let t = if a > b { a } else { b }
+        if !(std.f64.abs(t) < std.f64.INFINITY) { return -2 }
+        // At threshold t only strictly larger losses have positive excess.
+        let left = (t-budget)*q+(sx-(m-i.to_f64())*t)/m
+        let right = (t-budget)*q+(sy-(n-j.to_f64())*t)/n
+        if !(std.f64.abs(left) < std.f64.INFINITY && std.f64.abs(right) < std.f64.INFINITY) { return 0 }
+        if left < 0.0 && right < 0.0 {
+            z[0] = t
+            z[1] = t
+            return 1
+        }
+        if left < 0.0 || right < 0.0 {
+            let root = left/(left-right)
+            if left < 0.0 && root > lower {
+                lower = root
+                z[0] = t
+            }
+            if right < 0.0 && root < upper {
+                upper = root
+                z[1] = t
+            }
+            if lower > upper { return 1 }
+        }
+        while i > 0 && x[i-1] == t {
+            i -= 1
+            sx += t
+        }
+        while j > 0 && y[j-1] == t {
+            j -= 1
+            sy += t
+        }
+        if m-i.to_f64() >= m*q && n-j.to_f64() >= n*q { break }
+    }
+    1
+}

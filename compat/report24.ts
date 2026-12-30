@@ -1,11 +1,13 @@
 import { getConfig } from "./config";
 import { packedReport } from "./adapter";
+import { checkingReference } from "./metric";
 // IMPORTS
 
 const metrics = { /* FUNCTIONS */ };
 type Report = Record<keyof typeof metrics, number>;
 
 export function tryReport24(returns: number[] | Float64Array): Report | undefined {
+  if (checkingReference()) return undefined;
   const config = getConfig();
   const names = Object.keys(metrics) as (keyof Report)[];
   if (returns.length >= 4 && config.ddof === 1 && config.riskFreeRate === 0 &&

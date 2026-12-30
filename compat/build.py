@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from install import install_python, install_ts
+import replay
 
 root = Path.cwd()
 work = root / ".work"
@@ -66,6 +67,7 @@ def build_python():
         "polars-profile.json",
         "libnanuquant.so",
         "event_calendars.py",
+        "_exact.py",
         "LICENSE-scipy",
         "LICENSE-ts",
         "NOTICE",
@@ -99,6 +101,7 @@ __version_tuple__ = version_tuple = (0, 17, 0, 'blood.4')
 __commit_id__ = commit_id = None
 """)
     install_python(pkg)
+    replay.install_python(pkg)
     replace(
         pkg / "indicators/core.py",
         "    if arr.shape[0] >= period:\n        windows = sliding_window_view(arr, period)\n        rows = max(1, _MDD_BLOCK_FLOATS // period)",
@@ -136,6 +139,7 @@ def build_ts():
     shutil.copy(dist / "NOTICE", dst / "NOTICE-blood")
     src = dst / "src"
     install_ts(src)
+    replay.install_ts(src)
     shutil.copy("compat/blood.ts", src)
     encoded = base64.b64encode((dist / "nanuquant.wasm").read_bytes()).decode()
     (dst / "adapter.mjs").write_text(f"""
@@ -146,6 +150,16 @@ function instance() {{
   return api
 }}
 export function packedReport(x) {{ return instance().packedReport(x) }}
+export function packedSign(x) {{ return instance().compute('sharpe_relation',x) }}
+export function packedMoves(x,param,periods) {{
+  return instance().compute('move_drawdowns',x,[],{{param,periods}})
+}}
+export function packedStress(x,y,param,rate) {{
+  return instance().compute('stress_interval',x,y,{{param,rate}})
+}}
+export function packedHorizon(x,param,rate) {{
+  return instance().compute('horizon_risk',x,[],{{param,rate}})
+}}
 export function scalar(name,x,periods,param) {{
   return instance().compute(name,x,[],{{periods,param,rate:0}})
 }}
@@ -165,7 +179,9 @@ export function scores(x, plans) {{
         check=True,
     )
     (src / "adapter.d.ts").write_text(
-        "export function packedReport(x:number[]|Float64Array): Float64Array | undefined;\nexport function scalar(name:string,x:number[],periods:number,param?:number):number;\nexport function scores(x:number[][], plans:number[][]):number[];\n"
+        "export function packedMoves(x:number[],source:number,attempts:number):number[];\n"
+        "export function packedSign(x:number[]):[number,number];\n"
+        "export function packedStress(x:Float64Array,y:Float64Array,param:number,rate:number):[number,number];\nexport function packedHorizon(x:number[],param:number,rate:number):number[];\nexport function packedReport(x:number[]|Float64Array): Float64Array | undefined;\nexport function scalar(name:string,x:number[],periods:number,param?:number):number;\nexport function scores(x:number[][], plans:number[][]):number[];\n"
     )
     holdings = src / "portfolio/holdings.ts"
     replace(

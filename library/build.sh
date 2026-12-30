@@ -24,6 +24,9 @@ if [[ -z "$bridge" ]]; then
 fi
 py="${NQ_BUILD_PYTHON:-$PWD/.work/py/.venv/bin/python}"
 "$py" "$bridge/scripts/embed.py" nanuquant dist/_blood_bridge --compile
+python3 compat/replay/check.py
+cp compat/replay/_exact.py dist/
+.work/ts/node_modules/.bin/esbuild compat/replay/exact.ts --format=esm --target=es2022 --outfile=dist/exact.mjs
 cp bindings/*.* LICENSE LICENSE-ts LICENSE-scipy NOTICE LICENSE-gs-quant dist/
 .work/ts/node_modules/.bin/esbuild bindings/calendars.mts --format=esm --target=esnext --outfile=dist/calendars.mjs
 .work/ts/node_modules/.bin/esbuild bindings/exceptions.mts --format=esm --target=esnext --outfile=dist/exceptions.mjs

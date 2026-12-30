@@ -2,15 +2,26 @@
 
 import math
 import os
+from contextvars import ContextVar
 
 import polars as pl
 from nanuquant.config import get_config
 
 _sensitive = {"sharpe", "volatility", "var", "cvar", "skewness", "kurtosis"}
+_scalar = ContextVar("nanuquant_scalar_reference", default=False)
+
+
+def scalar_reference(profile, data):
+    """Run the pinned scalar implementations without changing process settings."""
+    token = _scalar.set(True)
+    try:
+        return profile(data)
+    finally:
+        _scalar.reset(token)
 
 
 def backend():
-    if os.environ.get("NANUQUANT_BLOOD") == "0":
+    if _scalar.get() or os.environ.get("NANUQUANT_BLOOD") == "0":
         return None
     try:
         from nanuquant import _blood
@@ -21,7 +32,7 @@ def backend():
 
 
 def metric(name, data, *, periods=None, param=None):
-    if os.environ.get("NANUQUANT_BLOOD") == "0":
+    if _scalar.get() or os.environ.get("NANUQUANT_BLOOD") == "0":
         return None
     if name == "sharpe" and os.environ.get("NANUQUANT_BLOOD_SHARPE") == "0":
         return None

@@ -226,7 +226,47 @@ def make(name, spec, seed):
     if op == 260:
         x = [100 + v * 10 for v in x]
     c = dict(name=name, x=x, y=y, options=opt, alias=camel(name))
-    if name in ref.__all__ and inspect.isfunction(getattr(ref, name)):
+    if op == 279:
+        source = seed + 1
+        budget = 4 + seed
+        c.update(options={"param": source, "periods": budget}, reference="direct drawdown replay")
+        expected = []
+        for dest in range(source + 1, source + 1 + budget):
+            values = x.copy()
+            values.insert(dest, values.pop(source))
+            dd = ref.to_drawdown_series(a(values)).to_list()
+            last_peak, longest = -1, 0
+            for i, depth in enumerate(dd):
+                if depth == 0:
+                    last_peak = i
+                longest = max(longest, i - last_peak)
+            expected.extend([min(dd), longest])
+    elif op == 278:
+        cases = [
+            (([-.01] * 3 + [.01] * 3) * 22, 0, [0, 3]),
+            ([0.] * 251 + [1/32], 1, [0, 2]),
+            ([1., 2.], 0, [1, 3]),
+            ([-.25, -.25], 0, [0, 0]),
+            ([1., -1., -(2.**-60)], 0, [-1, 1]),
+        ]
+        values, threshold, expected = cases[seed]
+        c.update(x=values, options={"param": threshold}, reference="exact Sharpe boundaries")
+    elif op == 277:
+        corpus = json.loads(Path("tests/fixtures/risk_diagnostics_v1.json").read_text())
+        case = corpus["stress_cases"][[0, 1, 2, 3, 5][seed]]
+        c.update(x=[-r for r in case["baseline"]], y=[-r for r in case["stress"]],
+                 options={"param": case["loss_budget"], "rate": case["confidence"]},
+                 reference="hand-solved stress mixture")
+        expected = case["interval"] or [-1., -1.]
+    elif op == 276:
+        corpus = json.loads(Path("tests/fixtures/risk_diagnostics_v1.json").read_text())
+        case = corpus["horizon_cases"][[5, 0, 1, 2, 3][seed]]
+        row = case["rows"][0]
+        c.update(x=case["returns"], options={"param": row["horizon"], "rate": row["confidence"]},
+                 reference="independent window enumeration")
+        expected = [row[key] for key in ("valid_windows", "skipped_windows", "expected_shortfall",
+                    "cutoff_loss", "tail_mass", "tail_count", "worst_loss", "worst_start", "worst_end")]
+    elif name in ref.__all__ and inspect.isfunction(getattr(ref, name)):
         fn = getattr(ref, name)
         a = lambda v: pl.Series(v, dtype=pl.Float64)
         if op == 237:

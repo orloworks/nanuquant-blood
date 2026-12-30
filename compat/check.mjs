@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const cjs = require("nanuquant-ts");
 assert.deepEqual(
   Object.keys(candidate).sort(),
-  [...Object.keys(reference), "report24"].sort(),
+  [...Object.keys(reference), "report24", "pathSensitivity", "horizonRisk", "reverseStressTest", "sharpeDecision", "oosSharpeDecisions", "counterexampleSearch"].sort(),
 );
 const x = Array.from({ length: 4 }, (_, i) =>
   Array.from(
@@ -61,13 +61,135 @@ for (const ext of ["d.ts", "d.mts"]) {
       /declare const metrics: \{[\s\S]*?declare function report24[^;]+;\n\n/,
       "",
     )
+    .replace(/interface CounterexampleOptions [\s\S]*?declare function counterexampleSearch[^;]+;\n\n/, "")
+    .replace(/type Counterexample(Options|Result), /g, "")
+    .replace(", counterexampleSearch, ", ", ")
+    .replace(/type Relation = -1 \| 0 \| 1;[\s\S]*?declare function oosSharpeDecisions[^;]+;\n\n/, "")
+    .replace(/type (SharpeDecisionOptions|SharpeDecision|OosSharpeDecisions), /g, "")
+    .replace(", sharpeDecision, ", ", ")
+    .replace(", oosSharpeDecisions, ", ", ")
+    .replace(/interface HorizonRiskOptions [\s\S]*?declare function horizonRisk[^;]+;\n\n/, "")
+    .replace(/type HorizonRisk(Options)?, /g, "")
+    .replace(", horizonRisk, ", ", ")
+    .replace(/interface ReverseStressOptions [\s\S]*?declare function reverseStressTest[^;]+;\n\n/, "")
+    .replace(/type (ReverseStressOptions|ReverseStressResult|StressOffset), /g, "")
+    .replace(", reverseStressTest, ", ", ")
+    .replace(/type PathMetrics = [\s\S]*?declare function pathSensitivity[^;]+;\n\n/, "")
+    .replace(/type Path(Episode|Metrics|Sensitivity|Summary), /g, "")
+    .replace(", pathSensitivity, ", ", ")
     .replace(", report24, ", ", ");
   assert.ok(cleaned === original, "original declarations changed: " + ext);
 }
 const observed = [];
+const corpus = JSON.parse(readFileSync("../../tests/fixtures/risk_diagnostics_v1.json"));
+const camel = (name) => name.replace(/_(.)/g, (_, c) => c.toUpperCase());
+function checkReplay(api, accelerated) {
+  const sample = corpus.replays[0].returns;
+  observed.length = 0;
+  const winner = api.counterexampleSearch(sample, { horizons: [10], maxCandidates: 200 });
+  assert.deepEqual(winner.move, [25, 225]);
+  assert.deepEqual([winner.attempts, winner.accepted, winner.complete], [200, 200, false]);
+  assert.deepEqual(winner.comparison.changedMetrics, []);
+  assert.equal(observed.filter(v => v === operations.move_drawdowns[0]).length, Number(accelerated));
+  observed.length = 0;
+  assert.throws(() => api.counterexampleSearch(sample, { horizons: [10], maxCandidates: 0 }), api.MetricsError);
+  const near = [0.001, -0.0001, 0.0015, -5e-13, 0.001, -0.00005];
+  assert.equal(api.counterexampleSearch(near, { horizons: [2], maxCandidates: 1 }).accepted, 0);
+  assert.deepEqual(observed, []);
+  for (const c of [...corpus.sharpe, ...corpus.decision_edges]) {
+    for (const e of c.decisions) {
+      const threshold = Buffer.from(e.threshold_bits, 'hex').readDoubleBE();
+      for (const comparison of ['gt', 'gte']) {
+        const row = api.sharpeDecision(c.returns, { threshold, comparison });
+        assert.equal(row.relation, e.relation);
+        assert.equal(row.passed, e[comparison]);
+        assert.equal(row.reason, e.relation === null ? "zero_variance" : null);
+      }
+    }
+  }
+  const windows = [...corpus.sharpe.map(c => c.returns), [0, 0]];
+  observed.length = 0;
+  const counts = api.oosSharpeDecisions(windows);
+  assert.deepEqual(observed, accelerated ? Array(3).fill(operations.sharpe_relation[0]) : []);
+  assert.equal(counts.decisions[0].method, accelerated ? 'blood_sum' : 'exact_sum');
+  assert.deepEqual([counts.passedCount, counts.undefinedCount, counts.consistency], [1, 1, 0.25]);
+  observed.length = 0;
+  const extreme = Array(60).fill([1, -1, 2 ** -60]).flat();
+  assert.equal(api.sharpeDecision(extreme).method, 'exact_sum');
+  assert.deepEqual(observed, accelerated ? [operations.sharpe_relation[0]] : []);
+  observed.length = 0;
+  assert.equal(api.oosSharpeDecisions(windows, {threshold: 1, comparison: 'gte'}).passedCount, 1);
+  assert.equal(api.sharpeDecision([0, 1]).method, 'exact_sum');
+  assert.throws(() => api.sharpeDecision(windows[0], {threshold: Infinity}), api.MetricsError);
+  assert.deepEqual(observed, []);
+  for (const c of corpus.stress_cases) {
+    const [a, b] = [c.baseline, c.stress].map(data => data.map(x => x ?? NaN));
+    const r = api.reverseStressTest(a, b, {
+      horizon: c.horizon, confidence: c.confidence, lossBudget: c.loss_budget,
+    });
+    compare(r.interval, c.interval);
+    assert.equal(r.firstWeight, r.interval?.[0] ?? null);
+  }
+  const base = Array(128).fill(-0.04);
+  const stress = Array.from({length:150}, (_, i) => i % 25 === 0 ? -0.1 : 0);
+  observed.length = 0;
+  const result = api.reverseStressTest(base, stress, { horizon: 1, lossBudget: 0.085 });
+  assert.deepEqual(observed, accelerated ? [operations.stress_interval[0]] : []);
+  compare(result.interval, [15/16, 143/144]);
+  observed.length = 0;
+  assert.throws(() => api.reverseStressTest(base, stress, { horizon: 1, lossBudget: -1 }), api.MetricsError);
+  assert.deepEqual(observed, []);
+  for (const test of corpus.horizon_cases) {
+    const data = test.returns.map(x => x ?? NaN);
+    observed.length = 0;
+    const rows = api.horizonRisk(data, { horizons: test.horizons, confidence: test.confidence });
+    // On the 252-row examples, only 5 and 10 are eligible. Shorter
+    // fixtures stay on the JS implementation even with WASM enabled.
+    const expectedCalls = accelerated && data.length === 252 ? 2 : 0;
+    assert.deepEqual(observed, Array(expectedCalls).fill(operations.horizon_risk[0]));
+    assert.equal(rows.length, test.rows.length);
+    for (const [i, row] of rows.entries()) {
+      for (const [field, expected] of Object.entries(test.rows[i])) {
+        const actual = row[camel(field)];
+        if (Number.isInteger(expected)) assert.equal(actual, expected);
+        else assert.ok(Math.abs(actual - expected) <= 1e-25 + 1e-12 * Math.abs(expected));
+      }
+    }
+  }
+  observed.length = 0;
+  const invalid = Array(252).fill(NaN);
+  assert.throws(() => api.horizonRisk(invalid, { horizons: [5, 5] }), api.MetricsError);
+  assert.deepEqual(observed, []);
+  assert.throws(() => api.horizonRisk(invalid, { horizons: [5] }), api.InsufficientDataError);
+  assert.throws(() => api.horizonRisk(Array(252).fill(1e308), { horizons: [2] }), api.MetricsError);
+  for (const test of corpus.replays) {
+    observed.length = 0;
+    const result = api.pathSensitivity(test.returns, test.order);
+    assert.deepEqual(observed, accelerated ? ["report24", "report24"] : []);
+    assert.deepEqual(result.changedMetrics, test.changed_metrics.map(camel));
+    for (const side of ["before", "after"]) {
+      const path = result[side], expected = test[side];
+      const data = side === "before" ? test.returns : test.order.map(i => test.returns[i]);
+      compare(path.metrics, expectedReport(data));
+      assert.deepEqual(Object.keys(path.metrics), keys);
+      assert.equal(path.longestUnderwater, expected.longest_underwater);
+      const { depth, ...episode } = expected.deepest;
+      compare(path.deepest.depth, depth);
+      for (const [name, value] of Object.entries(episode)) {
+        assert.equal(path.deepest[camel(name)], value);
+      }
+    }
+  }
+  observed.length = 0;
+  for (const order of corpus.invalid_orders) {
+    assert.throws(() => api.pathSensitivity([-0.5, 1, -0.5, 1], order), api.MetricsError);
+  }
+  assert.deepEqual(observed, []);
+}
 const wasm = globalThis.WebAssembly;
 try {
   globalThis.WebAssembly = undefined;
+  for (const api of [candidate, cjs]) checkReplay(api, false);
   compare(candidate.report24(data), expectedReport(data));
   compare(candidate.sharpe(data), reference.sharpe(data));
   compare(
@@ -104,8 +226,9 @@ WebAssembly.Instance = class extends Instance {
 for (const api of [candidate, cjs]) {
   assert.deepEqual(
     Object.keys(api).sort(),
-    [...Object.keys(reference), "report24"].sort(),
+    [...Object.keys(reference), "report24", "pathSensitivity", "horizonRisk", "reverseStressTest", "sharpeDecision", "oosSharpeDecisions", "counterexampleSearch"].sort(),
   );
+  checkReplay(api, true);
   for (const input of [data, new Float64Array(data)]) {
     observed.length = 0;
     compare(api.report24(input), expectedReport(data));

@@ -1,6 +1,16 @@
 import { getConfig } from "./config";
 import { scalar } from "./adapter";
 
+// Synchronous scalar checks also cover nested metric calls such as Calmar.
+let checking = false;
+export function scalarReference<T>(profile: (x: number[]) => T, data: number[]): T {
+  const previous = checking;
+  checking = true;
+  try { return profile(data); }
+  finally { checking = previous; }
+}
+export function checkingReference(): boolean { return checking; }
+
 interface MetricOptions {
   riskFreeRate?: number | number[];
   periodsPerYear?: number;
@@ -27,6 +37,7 @@ export function bloodMetric(
   o: MetricOptions = {},
 ): number | undefined {
   if (
+    checking ||
     !x?.length ||
     !o ||
     !Reflect.get(globalThis, "WebAssembly") ||

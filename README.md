@@ -43,6 +43,21 @@ const report = report24(returns);
 console.log(report.sharpe, report.maxDrawdown);
 ```
 
+**In development** · [Path replay and the risk diagnostics plan](docs/risk-diagnostics-plan.md)
+show how a strategy can recover in 1 or 201 sessions with the same 24 headline
+metrics. Ten-period expected shortfall changes from 0.19% to 2.34% in the same
+example. [Bounded search](docs/risk-diagnostics-plan.md#p5--bounded-search)
+finds that move automatically and returns the order for replay.
+The [offline scenario experiment](experiments/README.md) tests model proposals
+against bounded search and saves each order with its verified risk changes.
+Local builds include replay, [holding-period risk](library/README.md#holding-period-risk)
+and [reverse stress testing](library/README.md#reverse-stress). The latter finds
+all mixtures of two histories that reach a loss budget, even when each history
+alone falls short. [Exact Sharpe decisions](docs/risk-diagnostics-plan.md#p4--verified-decisions)
+compare a cutoff directly from the returns and count passing windows.
+The [Lean proof](proofs/README.md) covers the comparison rules and checked
+integer accumulation. Published versions predate these additions.
+
 ## Current source bindings
 
 The Python and Wasm bindings use the [Blood Bridge](https://github.com/orloworks/blood-bridge)

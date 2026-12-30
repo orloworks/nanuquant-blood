@@ -56,6 +56,10 @@ pub fn nq(x: [f64], y: [f64], op: u32, periods: f64, param: f64, rf: f64, mut ou
     if op == 258 { return grid(x,param,mut out) }
     if op == 259 && natural(periods) { return plateau(x,y,periods.to_u64(),param,mut out) }
     if op == 260 { return prices(x,mut out) }
+    if op == 276 { return horizon_risk(x,param,rf,mut out) }
+    if op == 277 { return stress_cutoffs(x,y,param,rf,mut out) }
+    if op == 278 { return sharpe_sign(x,param,mut out) }
+    if op == 279 { return move_drawdowns(x,param,periods,mut out) }
     if op == 274 { return ledger(x,param,mut out) }
     if op == 275 { return trade_summary(x,y,mut out) }
     if op == 272 || op == 273 { return volatility_model(x,op,param,mut out) }

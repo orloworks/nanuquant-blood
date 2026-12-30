@@ -1,4 +1,4 @@
-"""Buffer adapter for the NanuQuant Blood shared library. No Python math fallback."""
+"""Buffer adapter for the NanuQuant Blood shared library and exact host decisions."""
 
 from __future__ import annotations
 import ctypes as c
@@ -229,7 +229,38 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None, bins=None):
     width = 0
     scalar = True
     scratch = 0
-    if op == 275:
+    if op == 279:
+        if n or any(isinstance(v, bool) or not isinstance(v, (int, np.integer)) for v in (q, p)):
+            raise MetricsError("Expected a vector, integer move index and positive budget")
+        if not len(a):
+            raise EmptySeriesError()
+        if not 0 <= q < len(a) or p <= 0:
+            raise MetricsError("Invalid move index or budget")
+        q, p = int(q), min(int(p), len(a))
+        scalar, length = False, 2 * min(p, len(a) - q - 1)
+    elif op == 278:
+        if n or isinstance(q, (bool, np.bool_)) or not isinstance(q, (int, float, np.integer, np.floating)):
+            raise MetricsError("Expected a return vector and finite threshold")
+        try:
+            q = float(q)
+        except OverflowError as exc:
+            raise MetricsError("Threshold must be finite") from exc
+        if not np.isfinite(q):
+            raise MetricsError("Threshold must be finite")
+        a = _numeric(a)
+        scalar, length = False, 2
+    elif op == 277:
+        if n or m or isinstance(q, (bool, np.bool_)) or not (0 <= q < np.inf and 0 < rate < 1):
+            raise MetricsError("expected two loss vectors, nonnegative budget and confidence in (0,1)")
+        a, b = np.sort(_numeric(a)), np.sort(_numeric(b))
+        if not np.isfinite(a).all() or not np.isfinite(b).all():
+            raise MetricsError("stress_interval expects finite losses")
+        scalar, length = False, 2
+    elif op == 276:
+        if n or isinstance(q, (bool, np.bool_)) or not isinstance(q, (int, float, np.integer)):
+            raise ValueError("expected a return vector and a positive integer horizon")
+        scalar, length = False, 9
+    elif op == 275:
         scalar, length = False, 3
     elif op in (272, 273):
         if not 1 <= q <= 1000000 or int(q) != q:
@@ -457,6 +488,32 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None, bins=None):
         layout["length"] = 1 if scalar else length
     result = _bridge.compute(_numeric(a), _numeric(b), op, p, q, rate, layout)
     rc, out = result["status"], result["values"].tolist()
+    if op == 279 and rc == -4:
+        raise MetricsError("Cannot resolve drawdown at this wealth scale")
+    if op == 279 and rc == -2:
+        raise MetricsError("Expected finite simple returns above -1")
+    if op == 278:
+        if rc == -3:
+            raise InsufficientDataError(2, len(a), "sharpe_relation")
+        if rc == -2:
+            raise MetricsError("Sharpe decisions require finite inputs")
+        if rc == 0:
+            if __package__:
+                from ._exact import sharpe_relation
+            else:
+                from _exact import sharpe_relation
+            return [sharpe_relation(a.tolist(), q), 2 if q else 1]
+    if op == 277 and rc in (0, 1):
+        if __package__:
+            from ._exact import stress_interval
+        else:
+            from _exact import stress_interval
+        bounds = stress_interval(a.tolist(), b.tolist(), float(q), float(rate), out if rc else None)
+        return list(bounds) if bounds is not None else [-1.0, -1.0]
+    if op == 276 and rc == -3:
+        raise InsufficientDataError(1, 0, f"complete windows of length {q}")
+    if op == 276 and rc == -4:
+        raise MetricsError("Holding-period product overflow or underflow")
     if op in (214, 215) and rc > 0:
         return [list(map(int, out[4 * i : 4 * i + 4])) for i in range(rc - 1)]
     if op == 274 and rc > 0:
@@ -1119,6 +1176,27 @@ def _histogram(values, bins=50, density=False, range=None):
 
 
 def _invoke(name, x, y=(), *args, **opts):
+    if name == "move_drawdowns":
+        if "move_index" in opts:
+            opts["param"] = opts.pop("move_index")
+        if "max_candidates" in opts:
+            opts["periods"] = opts.pop("max_candidates")
+        return compute(name, x, y, **opts)
+    if name == "sharpe_relation" and "threshold" in opts:
+        opts["param"] = opts.pop("threshold")
+        return compute(name, x, y, **opts)
+    if name == "stress_interval":
+        if "loss_budget" in opts:
+            opts["param"] = opts.pop("loss_budget")
+        if "confidence" in opts:
+            opts["rate"] = opts.pop("confidence")
+        return compute(name, x, y, **opts)
+    if name == "horizon_risk":
+        if "horizon" in opts:
+            opts["param"] = opts.pop("horizon")
+        if "confidence" in opts:
+            opts["rate"] = opts.pop("confidence")
+        return compute(name, x, y, **opts)
     if __package__ and name == "trades_to_returns" and hasattr(x, "iter_rows"):
         from ._trades import trades_to_returns
 

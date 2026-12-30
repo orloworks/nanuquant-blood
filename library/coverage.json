@@ -678,6 +678,10 @@
     "twr_with_diagnostics": "typescript",
     "generate_grid": "typescript",
     "run_plateau_sweep": "typescript",
-    "price_returns": "python.Prices"
+    "price_returns": "python.Prices",
+    "horizon_risk": "independent window enumeration",
+    "stress_interval": "hand-solved stress mixture",
+    "sharpe_relation": "exact Sharpe boundaries",
+    "move_drawdowns": "direct drawdown replay"
   }
 }

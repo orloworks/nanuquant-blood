@@ -17,6 +17,10 @@ py=.work/py/.venv/bin/python
 "$py" tests/check.py
 "$py" tests/bridge.py
 "$py" tests/selection.py
+"$py" tests/horizon.py
+"$py" tests/stress.py
+"$py" tests/decisions.py
+"$py" tests/search.py
 "$py" tests/institutional.py
 "$py" tests/integration.py
 "$py" tests/optimizer.py
@@ -28,4 +32,4 @@ if [[ ${1:-} != --from-samples ]]; then
   "$py" tests/adapters.py
 fi
 python3 library/charts.py
-python3 tests/artifacts.py
+"${NQ_BUILD_PYTHON:-$py}" tests/artifacts.py

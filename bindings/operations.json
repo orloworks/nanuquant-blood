@@ -237,5 +237,9 @@
   "twr_with_diagnostics": [257],
   "generate_grid": [258, 2000],
   "run_plateau_sweep": [259, -0.25],
-  "price_returns": [260]
+  "price_returns": [260],
+  "horizon_risk": [276, 1, 252, 0.95],
+  "stress_interval": [277, 0, 252, 0.95],
+  "sharpe_relation": [278],
+  "move_drawdowns": [279, -1, 0]
 }

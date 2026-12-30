@@ -4,6 +4,7 @@ import importlib
 import json
 import math
 import os
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -63,7 +64,8 @@ def surface(path):
 
 
 candidate = json.loads(surface(""))
-assert candidate.pop("report24")
+for added in ["counterexample_search", "CounterexampleResult", "sharpe_decision", "oos_sharpe_decisions", "SharpeDecision", "OosSharpeDecisions", "reverse_stress_test", "ReverseStressResult", "StressOffset", "horizon_risk", "HorizonRisk", "report24", "path_sensitivity", "PathEpisode", "PathSummary", "PathSensitivity"]:
+    assert candidate.pop(added)
 assert candidate == json.loads(surface("import sys; sys.path.insert(0,'.work/py')\n"))
 names = json.loads(Path("scale24/metrics.json").read_text())
 values = json.loads(Path("scale24/values.json").read_text())["10000"]["py_ready"]
@@ -129,6 +131,128 @@ with patch("ctypes.CDLL", side_effect=OSError("unsupported host")) as loader:
 
 # One native invocation, borrowed read-only storage and no stale results.
 fn = _blood._bridge._fast["report24"]
+corpus = json.loads(Path("tests/fixtures/risk_diagnostics_v1.json").read_text())
+with patch.object(_blood, "compute", wraps=_blood.compute) as compute:
+    sample = pl.Series(corpus["replays"][0]["returns"])
+    winner = nq.counterexample_search(sample, horizons=[10], max_candidates=200)
+    assert winner.move == (25, 225) and winner.attempts == winner.accepted == 200
+    assert not winner.complete and not winner.comparison.changed_metrics
+    assert sum(c.args[0] == "move_drawdowns" for c in compute.call_args_list) == 1
+    compute.reset_mock()
+    with patch.dict(os.environ, NANUQUANT_BLOOD="0"):
+        host = nq.counterexample_search(sample, horizons=[10], max_candidates=200)
+        assert host[:-1] == winner[:-1]
+    with np.testing.assert_raises(nq.MetricsError):
+        nq.counterexample_search(sample, horizons=[10], max_candidates=0)
+    near = pl.Series([0.001, -0.0001, 0.0015, -5e-13, 0.001, -0.00005])
+    assert nq.counterexample_search(near, horizons=[2], max_candidates=1).accepted == 0
+    compute.assert_not_called()
+print("Search dispatch, scalar checks and disabled backend passed")
+windows = [pl.Series(c["returns"]) for c in corpus["sharpe"]] + [pl.Series([0., 0.])]
+for case in corpus["sharpe"] + corpus["decision_edges"]:
+    sample = pl.Series(case["returns"])
+    for expected in case["decisions"]:
+        threshold = struct.unpack(">d", bytes.fromhex(expected["threshold_bits"]))[0]
+        for comparison in ("gt", "gte"):
+            row = nq.sharpe_decision(sample, threshold=threshold, comparison=comparison)
+            assert row.relation == expected["relation"] and row.passed is expected[comparison]
+            assert row.reason == ("zero_variance" if row.relation is None else None)
+with patch.object(_blood, "compute", wraps=_blood.compute) as compute:
+    counts = nq.oos_sharpe_decisions(windows)
+    assert [c.args[0] for c in compute.call_args_list] == ["sharpe_relation"] * 3
+    assert counts.decisions[0].method == "blood_sum"
+    assert (counts.passed_count, counts.undefined_count, counts.consistency) == (1, 1, 0.25)
+    extreme = pl.Series([1., -1., 2.**-60] * 60)
+    assert nq.sharpe_decision(extreme).method == "exact_sum"
+    assert compute.call_count == 4
+    compute.reset_mock()
+    with patch.dict(os.environ, NANUQUANT_BLOOD="0"):
+        host = nq.oos_sharpe_decisions(windows)
+        for fast, slow in zip(counts.decisions, host.decisions, strict=True):
+            assert fast._replace(method=slow.method) == slow
+    assert nq.oos_sharpe_decisions(windows, threshold=1, comparison="gte").passed_count == 1
+    assert nq.sharpe_decision(pl.Series([0., 1.])).method == "exact_sum"
+    with np.testing.assert_raises(nq.MetricsError):
+        nq.sharpe_decision(windows[0], threshold=math.inf)
+    compute.assert_not_called()
+print("Exact Sharpe boundaries, OOS counts, native dispatch and fallback passed")
+for case in corpus["stress_cases"]:
+    a, b = [pl.Series(case[k], dtype=pl.Float64) for k in ("baseline", "stress")]
+    opts = {k: case[k] for k in ("horizon", "confidence", "loss_budget")}
+    row = nq.reverse_stress_test(a, b, **opts)
+    if case["interval"] is None:
+        assert row.interval is None and row.first_weight is None
+    else:
+        np.testing.assert_allclose(row.interval, case["interval"], atol=1e-14, rtol=0)
+        assert row.first_weight == row.interval[0]
+a = pl.Series([-.04] * 128)
+b = pl.Series(([-.1] + [0.] * 24) * 6)
+with patch.object(_blood, "compute", wraps=_blood.compute) as compute:
+    fast = nq.reverse_stress_test(a, b, horizon=1, loss_budget=.085)
+    assert [c.args[0] for c in compute.call_args_list] == ["stress_interval"]
+    compute.reset_mock()
+    with patch.dict(os.environ, NANUQUANT_BLOOD="0"):
+        host = nq.reverse_stress_test(a, b, horizon=1, loss_budget=.085)
+    assert fast == host
+    np.testing.assert_allclose(host.interval, [15/16, 143/144], rtol=0, atol=1e-14)
+    with np.testing.assert_raises(nq.MetricsError):
+        nq.reverse_stress_test(a, b, horizon=1, loss_budget=-1)
+    compute.assert_not_called()
+print("Stress intervals, validated native dispatch and exact fallback passed")
+for case in corpus["horizon_cases"]:
+    series = pl.Series(case["returns"], dtype=pl.Float64)
+    options = {"horizons": case["horizons"], "confidence": case["confidence"]}
+    with patch.object(_blood, "compute", wraps=_blood.compute) as compute:
+        accelerated = nq.horizon_risk(series, **options)
+        assert [c.args[0] for c in compute.call_args_list] == ["horizon_risk"] * len(accelerated)
+        compute.reset_mock()
+        with patch.dict(os.environ, NANUQUANT_BLOOD="0"):
+            fallback = nq.horizon_risk(series, **options)
+        compute.assert_not_called()
+    for native, host, expected in zip(accelerated, fallback, case["rows"], strict=True):
+        for field, value in expected.items():
+            for actual in [getattr(native, field), getattr(host, field)]:
+                if field in {"horizon", "valid_windows", "skipped_windows", "worst_start", "worst_end"}:
+                    assert type(actual) is int and actual == value
+                else:
+                    assert math.isclose(actual, value, rel_tol=1e-12, abs_tol=1e-25)
+with patch.object(_blood, "compute", side_effect=AssertionError("unexpected dispatch")):
+    with np.testing.assert_raises(nq.MetricsError):
+        nq.horizon_risk(series, horizons=[1, 1])
+    nq.horizon_risk(pl.Series([0.01] * 100), horizons=[50])
+with np.testing.assert_raises(nq.InsufficientDataError):
+    nq.horizon_risk(pl.Series([None, None], dtype=pl.Float64), horizons=[2])
+with np.testing.assert_raises(nq.MetricsError):
+    nq.horizon_risk(pl.Series([1e308] * 2), horizons=[2])
+print("Horizon rows, native dispatch, unsupported horizons and forced fallback passed")
+
+for case in corpus["replays"]:
+    series = pl.Series(case["returns"])
+    order = case["order"]
+    with patch.dict(_blood._bridge._fast, report24=(invoke := Mock(wraps=fn))):
+        replay = nq.path_sensitivity(series, order)
+        assert invoke.call_count == 2
+        with patch.dict(os.environ, NANUQUANT_BLOOD="0"):
+            fallback = nq.path_sensitivity(series, order)
+        assert invoke.call_count == 2
+    assert list(replay.changed_metrics) == list(fallback.changed_metrics) == case["changed_metrics"]
+    for side in ["before", "after"]:
+        path, host = getattr(replay, side), getattr(fallback, side)
+        assert path.longest_underwater == host.longest_underwater == case[side]["longest_underwater"]
+        assert path.deepest == host.deepest
+        expected = case[side]["deepest"]
+        assert path.deepest._asdict() == dict(expected, depth=path.deepest.depth)
+        assert abs(path.deepest.depth - expected["depth"]) <= 1e-12
+        assert list(path.metrics) == list(host.metrics) == names
+        np.testing.assert_allclose(
+            list(path.metrics.values()), list(host.metrics.values()), rtol=1e-9, atol=1e-12
+        )
+with patch.dict(_blood._bridge._fast, report24=Mock(side_effect=AssertionError("invalid order"))):
+    for invalid in corpus["invalid_orders"]:
+        with np.testing.assert_raises(nq.MetricsError):
+            nq.path_sensitivity(pl.Series([-0.5, 1.0] * 2), invalid)
+print("Installed path replay, two fused reports, invalid orders and forced fallback passed")
+
 with patch.dict(_blood._bridge._fast, report24=(invoke := Mock(wraps=fn))):
     with patch.object(_blood, "compute", side_effect=AssertionError("scalar dispatch")):
         result = nq.report24(x)

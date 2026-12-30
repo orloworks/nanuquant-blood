@@ -4300,5 +4300,77 @@
       "max_abs": 0.0,
       "max_tolerance_fraction": 0.0
     }
+  },
+  "horizon_risk": {
+    "native": {
+      "cases": 5,
+      "finite": 45,
+      "nonfinite": 0,
+      "labels": 0,
+      "max_abs": 1.0658141036401503e-14,
+      "max_tolerance_fraction": 8.77141061344869e-07
+    },
+    "wasm": {
+      "cases": 5,
+      "finite": 45,
+      "nonfinite": 0,
+      "labels": 0,
+      "max_abs": 1.0658141036401503e-14,
+      "max_tolerance_fraction": 8.77141061344869e-07
+    }
+  },
+  "stress_interval": {
+    "native": {
+      "cases": 5,
+      "finite": 10,
+      "nonfinite": 0,
+      "labels": 0,
+      "max_abs": 8.881784197001252e-16,
+      "max_tolerance_fraction": 9.463808414492541e-07
+    },
+    "wasm": {
+      "cases": 5,
+      "finite": 10,
+      "nonfinite": 0,
+      "labels": 0,
+      "max_abs": 8.881784197001252e-16,
+      "max_tolerance_fraction": 9.463808414492541e-07
+    }
+  },
+  "sharpe_relation": {
+    "native": {
+      "cases": 5,
+      "finite": 10,
+      "nonfinite": 0,
+      "labels": 0,
+      "max_abs": 0.0,
+      "max_tolerance_fraction": 0.0
+    },
+    "wasm": {
+      "cases": 5,
+      "finite": 10,
+      "nonfinite": 0,
+      "labels": 0,
+      "max_abs": 0.0,
+      "max_tolerance_fraction": 0.0
+    }
+  },
+  "move_drawdowns": {
+    "native": {
+      "cases": 5,
+      "finite": 60,
+      "nonfinite": 0,
+      "labels": 0,
+      "max_abs": 0.0,
+      "max_tolerance_fraction": 0.0
+    },
+    "wasm": {
+      "cases": 5,
+      "finite": 60,
+      "nonfinite": 0,
+      "labels": 0,
+      "max_abs": 0.0,
+      "max_tolerance_fraction": 0.0
+    }
   }
 }

@@ -1,0 +1,41 @@
+{
+  "fixture_sha256": "5ded7dea9830cbba0d9597564a000742deac2b9c0117b18a2426e6d2b6d04052",
+  "hosts": {
+    "py": {
+      "repository": "nanuquant",
+      "base_revision": "66793bee4e8a9b3abfdbbbef85a5f1cca584842d",
+      "modules": {
+        "nanuquant/advanced/paths.py": "0cd1d935f3a341fa9bb8fd7c2b036a149483f4f0c32df26ac259df850bbb8bc4",
+        "nanuquant/advanced/horizon.py": "59e472e6a586e23d957f6d4d120b65082ac6a36ddb90e4fbf1f4f06a290f1221",
+        "nanuquant/advanced/stress.py": "fd2ebe3a54e3440a9ebff8397699973cb8a9c00808d1ca66ab61ae3ac97aeab4",
+        "nanuquant/advanced/search.py": "82fff5adea29af05dbceab43278dd526e1442f1849f14c4a07d13175de137004",
+        "nanuquant/advanced/decisions.py": "e1a313d756f0dd009bec238780428d26c37e82e4420644bdaece9293ed491a7c",
+        "nanuquant/advanced/_exact.py": "72cb0cbbd9cbd65dab5e1479a4d2e63aee1a59f2e21135f50469028a8e60d67c"
+      },
+      "experiments": {
+        "example.json": "f2e61b360e313269c3b6c71a3bf1ef2f8b79b286d1bc7bc49c002130977d7b62",
+        "proposals.json": "b40522f21750a7683589a3f0260c9ef2c3265c532baf45dc12fd89a1abd8f93a",
+        "propose.py": "6a8e6a9e8919c4532577834ede2205ba4df9452b83e398123060865bf5c5edfc",
+        "scenarios.py": "47fc02c5bd76e0035f63c888daa9b8378e62274ef9a80fa08775b98e47974a8e"
+      }
+    },
+    "ts": {
+      "repository": "nanuquant-ts",
+      "base_revision": "95bfc80076feeb2ae29879b754060bf2a41dde3d",
+      "modules": {
+        "src/core/paths.ts": "a90eb99c034cec47fde38c1a4084803ac51166efa6a191dfd89d6016e82c2512",
+        "src/core/horizon.ts": "f4402141b1f44cd166ef89e0b93e83dd25a35e0cf282f94e4faf0645d3df4021",
+        "src/core/stress.ts": "1a9753d14c0bae459548f39453e9728fa2ef33f3b97266ee1822d9318ca6db88",
+        "src/core/search.ts": "c8bb5891acd2a75245b0792edb8180a597752c04f94a0b208545b4aefe457039",
+        "src/core/decisions.ts": "d5eb3423414f1863da29473019312a4507463ae7320b85155de32c49608c5471",
+        "src/core/exact.ts": "5a194bad8ba5e377cd96bbb31f5dc5bedcc19bd8461e22bdb0f036ea46f71a15"
+      },
+      "experiments": {
+        "example.json": "f2e61b360e313269c3b6c71a3bf1ef2f8b79b286d1bc7bc49c002130977d7b62",
+        "proposals.json": "b40522f21750a7683589a3f0260c9ef2c3265c532baf45dc12fd89a1abd8f93a",
+        "propose.py": "6a8e6a9e8919c4532577834ede2205ba4df9452b83e398123060865bf5c5edfc",
+        "scenarios.ts": "09a69b6291553da500894a9384f6308cc1d71ffefee834471b08a140589c1ee8"
+      }
+    }
+  }
+}

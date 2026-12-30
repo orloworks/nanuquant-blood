@@ -3,6 +3,7 @@
 from pathlib import Path
 import hashlib
 import json
+import sys
 import tarfile
 import zipfile
 
@@ -16,7 +17,10 @@ record = json.loads(Path("library/timings.json").read_text())
 assert len(record["samples"]) == 1200
 for i, h in record["inputs"].items():
     assert digest(Path(f".work/{i}.bin").read_bytes()) == h
-with zipfile.ZipFile(dist / "nanuquant_blood-0.1.0-py3-none-linux_x86_64.whl") as wheel:
+# Match the compiled Bridge wheel selected by tests/packages.sh.
+tag = f"cp{sys.version_info.major}{sys.version_info.minor}"
+[archive] = dist.glob(f"nanuquant_blood-0.1.0-{tag}-*.whl")
+with zipfile.ZipFile(archive) as wheel:
     [lib] = [
         entry
         for entry in wheel.namelist()

@@ -1,0 +1,49 @@
+namespace risk
+
+// Operation 278. Compute the zero-threshold relation for a nonconstant sample.
+// Status 0 requests host integers from the original input. No partial result
+// is usable. The two sign buckets each have a 32-bit low and 64-bit high limb.
+priv fn sharpe_sign(x: [f64], threshold: f64, mut out: [f64]) -> i32 {
+    if x.len() == 0 { return -1 }
+    if x.len() < 2 { return -3 }
+    if out.len() < 2 || !std.f64.is_finite(threshold) { return -2 }
+    let min_exp: u64 = 2047
+    let constant = true
+    for i in 0..x.len() {
+        let v = x[i]
+        let raw = (std.f64.to_bits(v) >> 52) & 2047
+        if raw == 2047 { return -2 }
+        if v != x[0] { constant = false }
+        if v != 0.0 && raw < min_exp { min_exp = if raw == 0 { 1 } else { raw } }
+    }
+    if constant {
+        out[0] = 0.0
+        out[1] = 0.0
+        return 1
+    }
+    if threshold != 0.0 { return 0 }
+    let lo: [u64;2] = [0,0]
+    let hi: [u64;2] = [0,0]
+    for i in 0..x.len() {
+        if x[i] != 0.0 {
+            let bits = std.f64.to_bits(x[i])
+            let side = bits >> 63
+            let raw = (bits >> 52) & 2047
+            let exponent = if raw == 0 { 1u64 } else { raw }
+            let shift = exponent-min_exp
+            if shift > 31 { return 0 }
+            let mantissa = (bits & 0xfffffffffffff) | (if raw == 0 { 0u64 } else { 0x10000000000000u64 })
+            // The masked shift uses at most 63 bits. Carry is at most 1.
+            let low = lo[side]+(((mantissa & 0xffffffff) << shift) & 0xffffffff)
+            let high = (mantissa >> (32-shift))+(low >> 32)
+            if high > std.u64.MAX-hi[side] { return 0 }
+            lo[side] = low & 0xffffffff
+            hi[side] += high
+        }
+    }
+    out[0] = 0.0
+    if hi[0] > hi[1] || (hi[0] == hi[1] && lo[0] > lo[1]) { out[0] = 1.0 }
+    if hi[0] < hi[1] || (hi[0] == hi[1] && lo[0] < lo[1]) { out[0] = -1.0 }
+    out[1] = 3.0
+    1
+}
