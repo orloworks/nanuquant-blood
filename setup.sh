@@ -24,11 +24,11 @@ fi
  fi
  echo "48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6  $file" | sha256sum -c -
  tar xf "$file"
- if [[ ${1:-} != --hybrid ]]; then
+ if [[ ${1:-} != --hybrid || ${BATCH_FIXTURES:-0} == 1 ]]; then
    curl -fsSL https://raw.githubusercontent.com/plotly/datasets/master/finance-charts-apple.csv -o apple.csv
    echo '24c7604edfd5afe862ddb9f9535e2fd7351f43711bfc442bca52055e15e37bcd  apple.csv' | sha256sum -c -
  fi
- (cd py && uv sync --frozen --no-dev --python 3.12.16)
+ (cd py && uv sync --frozen --no-dev --python "${NQ_PYTHON:-3.12.16}")
  (cd ts && npm ci && npm run build)
  if [[ ${1:-} != --hybrid ]]; then
    mkdir -p mr/node_modules

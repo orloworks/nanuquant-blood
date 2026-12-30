@@ -16,7 +16,6 @@ if int(warm) == 0:
     from nanuquant import _blood
 
     fn = _blood._lib.nq_report24
-    fn.argtypes = [_blood._array, _blood.c.c_size_t, _blood._array, _blood.c.c_size_t]
     statuses = []
 
     def trace(*args):

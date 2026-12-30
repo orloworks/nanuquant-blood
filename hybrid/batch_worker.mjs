@@ -10,8 +10,8 @@ if (+warm === 0) {
       const e = super.exports;
       return {
         ...e,
-        nq_report24(...args) {
-          const status = e.nq_report24(...args);
+        nq_report24(a, b, c, d) {
+          const status = e.nq_report24(a, b, c, d);
           statuses.push(status);
           return status;
         },

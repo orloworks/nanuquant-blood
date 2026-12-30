@@ -4,6 +4,28 @@ This is an experimental port for Linux x86-64 and WebAssembly. Blood implements 
 
 **Use the five-metric batch API for integration trials.** Keep the upstream packages in production for now. The [original report](../REPORT.md) evaluates the three-session adoption thresholds. The [expanded build measurements](BENCHMARK.md) and [chart](charts.html) check that workload again in one session. No speed claim extends to optimizers, simulation, backtesting or reporting.
 
+## Shared bindings
+
+`library/build.sh` stages the checksum-pinned Blood Bridge adapter and the
+compiler-generated C header. Builds cache the source archive under `.work`.
+Set `BLOOD_BRIDGE_SRC` to a local checkout for offline development.
+Packaged consumers need no separate Bridge installation.
+
+The generated adapter checks native signatures and Wasm export arities.
+It owns scratch for general registry calls, multi-series batches and
+the fused report. Fixed-size single-series metrics and selected unary
+transforms call the checked exports directly to avoid unnecessary layout
+construction and copies. Optimizer callbacks and simulation state remain
+specific to NanuQuant. The [paired benchmark](../hybrid/bridge) exercises
+both the generated adapter and these specializations.
+
+The five-metric kernel deliberately reproduces the x86-64 Polars 1.37.1
+reduction order. On Apple Silicon, local Polars can give different Sharpe
+ratios for flat and nearly flat series. Changing the binding does not
+resolve that numerical difference. The Linux integration job compares the
+bindings with the pinned x86-64 reference. The hybrid packages retain the
+upstream fallback for unsupported reports.
+
 ## Reproduce
 
 Start at the checkout root with the Linux prerequisites in [METHODS.md](../METHODS.md), Python 3.10+ for the packaging script and Chromium on PATH. Build tools include uv, npm, Clang and wasm-ld. The verification environment used Python 3.12.16, Node 26.14.0 and Blood 0.0.26.

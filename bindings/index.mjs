@@ -1,3 +1,5 @@
+import { createNanuQuant as attachBridge } from "./_blood_bridge/adapter.mjs";
+import { Unsupported } from "./_blood_bridge/index.mjs";
 import {
   fomcCalendar,
   earningsCalendar,
@@ -43,11 +45,65 @@ export class MetricsConfig {
     Object.assign(this, { periodsPerYear, riskFreeRate, mar, ddof });
   }
 }
+// Null observations have NanuQuant-specific missing-value semantics.
+function numeric(values) {
+  if (values instanceof Float64Array) return values;
+  const result = new Float64Array(values.length);
+  for (let i = 0; i < values.length; i++) result[i] = values[i] ?? NaN;
+  return result;
+}
+
+function rowWidth(op, rate) {
+  if ([214, 215, 240].includes(op)) return 4;
+  if (op === 164 || op === 258) return 7;
+  if (op === 173) return rate >= 2 ? 6 : 5;
+  if (op === 178 || (op >= 181 && op <= 184)) return 3;
+  if (op >= 228 && op <= 230) return { 228: 6, 229: 5, 230: 2 }[op];
+  if (
+    (op >= 135 && op <= 138) ||
+    [202, 231, 236, 237, 238, 253, 257].includes(op)
+  )
+    return 1;
+  return 0;
+}
+
 export function createNanuQuant(bytes) {
-  const e = new WebAssembly.Instance(
+  const instance = new WebAssembly.Instance(
     bytes instanceof WebAssembly.Module ? bytes : new WebAssembly.Module(bytes),
-  ).exports;
+  );
+  const e = instance.exports;
   e.__wasm_call_ctors();
+  const bridge = attachBridge(instance);
+  // Single-series calls use one or five fixed slots. Bridge has already
+  // checked the export signatures and shares this initialized instance.
+  let slot = 0,
+    reserved = 0;
+  function singleSeries(a, op, periods, param, rate) {
+    if (!a.length) throw new EmptySeriesError();
+    const count = op === 0 ? 5 : 1;
+    const size = 8 * (a.length + count);
+    if (!Number.isSafeInteger(size) || size >= 2 ** 31)
+      throw new RangeError("too large for wasm32");
+    if (size > reserved) {
+      if (slot) e.blood_free(slot, reserved);
+      reserved = 0;
+      slot = e.blood_alloc(size, 16) >>> 0;
+      if (!slot) throw new RangeError("allocation failed");
+      reserved = size;
+    }
+    const data = new Float64Array(e.memory.buffer, slot, a.length);
+    if (a instanceof Float64Array) data.set(a);
+    else for (let i = 0; i < a.length; i++) data[i] = a[i] ?? NaN;
+    const end = slot + 8 * a.length;
+    const rc =
+      op <= 5
+        ? e.metrics(slot, a.length, BigInt(a.length), op, end, count)
+        : e.nq(slot, a.length, slot, 0, op, periods, param, rate, end, 1);
+    if (rc === -1) throw new EmptySeriesError();
+    if (rc !== 1) throw new RangeError("invalid scalar arguments");
+    const result = new Float64Array(e.memory.buffer, end, count);
+    return op === 0 ? result.slice() : result[0];
+  }
   const defaults = { periodsPerYear: 252, riskFreeRate: 0, mar: 0, ddof: 1 };
   const config = { ...defaults };
   function compute(name, x, y = [], options = {}) {
@@ -75,8 +131,11 @@ export function createNanuQuant(bytes) {
       x = new Float64Array(x);
     }
     let [a, n] = flat(x);
-    if (op <= 5 && periods === 252 && rate === 0 && param === 0)
-      return batch(a, a.length, op)[0];
+    if (
+      (op <= 5 && periods === 252 && rate === 0 && param === 0) ||
+      (op >= 6 && op <= 39)
+    )
+      return singleSeries(a, op, periods, param, rate);
     const [b, m] = flat(
       (op >= 181 && op <= 188) || op === 225 || op === 227 || op === 235
         ? Array.from(y, (v) =>
@@ -303,118 +362,67 @@ export function createNanuQuant(bytes) {
     const size = 8 * (cap + a.length + b.length);
     if (!Number.isSafeInteger(size) || size <= 0 || size >= 2 ** 31)
       throw new RangeError("too large for wasm32");
-    const ptr = e.blood_alloc(size, 16) >>> 0;
-    if (!ptr) throw new RangeError("allocation failed");
-    try {
-      const mid = ptr + a.length * 8,
-        end = mid + b.length * 8;
-      function copy(v, d) {
-        const dst = new Float64Array(e.memory.buffer, d, v.length);
-        if (v instanceof Float64Array) dst.set(v);
-        else for (let i = 0; i < v.length; i++) dst[i] = v[i] ?? NaN;
+    const stride = rowWidth(op, rate);
+    const layout = stride
+      ? { capacity: cap, rowWidth: stride }
+      : { capacity: cap, length: scalar ? 1 : length };
+    const { status: rc, values: result } = bridge.compute(
+      numeric(a),
+      numeric(b),
+      op,
+      periods,
+      param,
+      rate,
+      layout,
+    );
+    if (rc === -1) throw new EmptySeriesError("empty series");
+    if (rc <= 0) throw new RangeError("invalid arguments to " + name);
+    if (op === 240) {
+      const rows = Array.from(result);
+      if (options.rawEpisodes) return rows;
+      const keys =
+        "mean std min max count median p5 p95 pct_positive skew kurtosis".split(
+          " ",
+        );
+      const stats = {
+        episodes: rc - 1,
+        unrecovered: rows.filter((v, i) => i % 4 === 2 && Number.isNaN(v))
+          .length,
+      };
+      for (const [j, k] of [
+        "depth",
+        "time_to_valley",
+        "recovery_time",
+        "duration",
+      ].entries()) {
+        const summary = compute(
+          "summary_stats",
+          rows.filter((_, i) => i % 4 === j),
+        );
+        stats[k] = Object.fromEntries(keys.map((key, i) => [key, summary[i]]));
       }
-      copy(a, ptr);
-      copy(b, mid);
-      const rc = e.nq(
-        ptr,
-        a.length,
-        mid,
-        b.length,
-        op,
-        periods,
-        param,
-        rate,
-        end,
-        cap,
-      );
-      if ((op === 214 || op === 215) && rc > 0)
-        return Array.from({ length: rc - 1 }, (_, i) =>
-          Array.from(new Float64Array(e.memory.buffer, end + i * 32, 4)),
-        );
-      if (rc > 0 && (op === 237 || op === 238 || op === 253 || op === 257))
-        return Array.from(new Float64Array(e.memory.buffer, end, rc - 1));
-      if (rc > 0 && op === 240) {
-        const rows = Array.from(
-          new Float64Array(e.memory.buffer, end, 4 * (rc - 1)),
-        );
-        if (options.rawEpisodes) return rows;
-        const keys =
-          "mean std min max count median p5 p95 pct_positive skew kurtosis".split(
-            " ",
-          );
-        const result = {
-          episodes: rc - 1,
-          unrecovered: rows.filter((v, i) => i % 4 === 2 && Number.isNaN(v))
-            .length,
-        };
-        for (const [j, k] of [
-          "depth",
-          "time_to_valley",
-          "recovery_time",
-          "duration",
-        ].entries()) {
-          const stats = compute(
-            "summary_stats",
-            rows.filter((_, i) => i % 4 === j),
-          );
-          result[k] = Object.fromEntries(keys.map((k, i) => [k, stats[i]]));
-        }
-        return result;
-      }
-      if (rc > 0 && (op === 228 || op === 229)) {
-        const w = op === 228 ? 6 : 5;
-        return Array.from({ length: rc - 1 }, (_, i) =>
-          Array.from(new Float64Array(e.memory.buffer, end + i * w * 8, w)),
-        );
-      }
-      if (rc > 0 && op === 230) {
-        const v = new Float64Array(e.memory.buffer, end, 2 * (rc - 1));
-        return [0, 1].map((j) =>
-          Array.from({ length: rc - 1 }, (_, i) => v[2 * i + j]),
-        );
-      }
-      if (rc > 0 && (op === 231 || op === 236))
-        return Array.from(new Float64Array(e.memory.buffer, end, rc - 1));
-      if (
-        rc === 1 &&
-        op === 234 &&
-        Number.isNaN(new Float64Array(e.memory.buffer, end, 1)[0])
-      )
-        return null;
-      if (rc === -1) throw new EmptySeriesError("empty series");
-      if (((op >= 135 && op <= 138) || op === 202) && rc > 0)
-        return Array.from(new Float64Array(e.memory.buffer, end, rc - 1));
-      if ((op === 164 || op === 258) && rc > 0)
-        return Array.from({ length: rc - 1 }, (_, i) =>
-          Array.from(new Float64Array(e.memory.buffer, end + i * 56, 7)),
-        );
-      if ((op === 173 || op === 178) && rc > 0) {
-        const w = op === 173 ? (rate >= 2 ? 6 : 5) : 3;
-        return Array.from({ length: rc - 1 }, (_, i) =>
-          Array.from(new Float64Array(e.memory.buffer, end + i * w * 8, w)),
-        );
-      }
-      if (op >= 181 && op <= 184 && rc > 0)
-        return Array.from({ length: rc - 1 }, (_, i) =>
-          Array.from(new Float64Array(e.memory.buffer, end + i * 24, 3)),
-        );
-      if (rc !== 1) throw new RangeError("invalid arguments to " + name);
-      const result = new Float64Array(e.memory.buffer, end, length);
-      if (op === 132)
-        return (
-          ["robust", "stable", "moderate", "fragile", "very fragile"][
-            result[0]
-          ] ?? null
-        );
-      if (scalar) return result[0];
-      if (width)
-        return Array.from({ length: length / width }, (_, i) =>
-          Array.from(result.subarray(i * width, i * width + width)),
-        );
-      return Array.from(result);
-    } finally {
-      e.blood_free(ptr, size);
+      return stats;
     }
+    if (op === 230)
+      return [0, 1].map((j) =>
+        Array.from({ length: rc - 1 }, (_, i) => result[2 * i + j]),
+      );
+    if (op === 234 && Number.isNaN(result[0])) return null;
+    if (op === 132)
+      return (
+        ["robust", "stable", "moderate", "fragile", "very fragile"][
+          result[0]
+        ] ?? null
+      );
+    if (!stride && scalar) return result[0];
+    const cols = stride || width;
+    if (cols && stride !== 1)
+      return Array.from({ length: result.length / cols }, (_, i) =>
+        Array.from(result.subarray(i * cols, (i + 1) * cols)),
+      );
+    const output = new Array(result.length);
+    for (let i = 0; i < result.length; i++) output[i] = result[i];
+    return output;
   }
   const api = {
     compute,
@@ -594,44 +602,32 @@ export function createNanuQuant(bytes) {
   installCash(api);
   installSimulation(api, e);
   installInference(api);
-  let batchPtr = 0,
-    capacity = 0;
-  api.batchMetrics = (values, width = values.length) => batch(values, width, 0);
-  api.packedReport = (values) => batch(values, values.length, -1);
-  function batch(values, width, mode) {
+  api.batchMetrics = (values, width = values.length) => batch(values, width);
+  api.packedReport = (values) => {
+    if (!values.length) throw new EmptySeriesError();
+    if (!(values instanceof Float64Array)) {
+      for (const v of values) if (typeof v !== "number") return undefined;
+    }
+    try {
+      return bridge.packed("report24", values);
+    } catch (error) {
+      if (error instanceof Unsupported) return undefined;
+      throw error;
+    }
+  };
+  function batch(values, width) {
     if (!values.length) throw new EmptySeriesError();
     if (!Number.isSafeInteger(width) || width <= 0 || values.length % width)
       throw new RangeError("invalid width");
-    const n = values.length,
-      len = mode === -1 ? Math.max(n, 24) : (mode ? 1 : 5) * (n / width),
-      size = 8 * (n + len);
-    if (!Number.isSafeInteger(size) || size <= 0 || size >= 2 ** 31)
-      throw new RangeError("too large for wasm32");
-    if (size > capacity) {
-      if (batchPtr) e.blood_free(batchPtr, capacity);
-      capacity = 0;
-      batchPtr = e.blood_alloc(size, 16) >>> 0;
-      if (!batchPtr) throw new RangeError("allocation failed");
-      capacity = size;
-    }
-    const dst = new Float64Array(e.memory.buffer, batchPtr, n);
-    if (values instanceof Float64Array) dst.set(values);
-    else for (let i = 0; i < n; i++) {
-      const v = values[i];
-      if (mode === -1 && typeof v !== "number") return undefined;
-      dst[i] = v ?? NaN;
-    }
-    const end = batchPtr + 8 * n;
-    if (mode === -1) {
-      const status = e.nq_report24(batchPtr, n, end, len);
-      if (status === 0) return undefined;
-      if (status !== 1) throw Error("Blood report failed");
-      return new Float64Array(e.memory.buffer, end, 24).slice();
-    }
-    const rc = e.metrics(batchPtr, n, BigInt(width), mode, end, len);
-    if (rc === -1) throw new EmptySeriesError();
-    if (rc !== 1) throw new RangeError("batch failed");
-    return new Float64Array(e.memory.buffer, end, len).slice();
+    if (values.length === width) return singleSeries(values, 0);
+    const length = 5 * (values.length / width);
+    const result = bridge.metrics(numeric(values), width, 0, {
+      capacity: length,
+      length,
+    });
+    if (result.status === -1) throw new EmptySeriesError();
+    if (result.status !== 1) throw new RangeError("batch failed");
+    return result.values;
   }
   return api;
 }

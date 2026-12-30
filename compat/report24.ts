@@ -12,7 +12,11 @@ export function tryReport24(returns: number[] | Float64Array): Report | undefine
       config.periodsPerYear === 252 && Reflect.get(globalThis,"WebAssembly") && typeof atob === "function") {
     try {
       const result = packedReport(returns);
-      if (result) return Object.fromEntries(names.map((name,i)=>[name,result[i]])) as Report;
+      if (result) {
+        const report = {} as Report;
+        for (let i = 0; i < names.length; i++) report[names[i]] = result[i];
+        return report;
+      }
     } catch(error) {
       if (!(error instanceof RangeError || (error instanceof Error && error.name === "CompileError"))) throw error;
     }

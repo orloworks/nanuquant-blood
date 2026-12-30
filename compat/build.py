@@ -56,7 +56,13 @@ def build_python():
     binding = pkg / "_blood"
     binding.mkdir()
     shutil.copy(dist / "nanuquant_blood.py", binding / "__init__.py")
+    shutil.copytree(
+        dist / "_blood_bridge",
+        binding / "_blood_bridge",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
     for item in [
+        "nanuquant.h",
         "libnanuquant.so",
         "event_calendars.py",
         "LICENSE-scipy",

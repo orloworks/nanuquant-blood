@@ -21,7 +21,9 @@ pkg = (py / "nanuquant").rename(py / "nanuquant_blood")
 for file in pkg.rglob("*.py*"):
     if file.suffix not in (".py", ".pyi"):
         continue
-    source = re.sub(r"(?<![\w/-])nanuquant\b", "nanuquant_blood", file.read_text())
+    source = re.sub(
+        r"(?<![\w/-])nanuquant\b(?!\.h\b)", "nanuquant_blood", file.read_text()
+    )
     if file.name == "namespace.py":
         source = source.replace(".metrics.", ".blood_metrics.").replace(
             ".ind.", ".blood_ind."

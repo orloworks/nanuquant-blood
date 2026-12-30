@@ -181,6 +181,11 @@ with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     pkg = root / "nanuquant_blood"
     pkg.mkdir()
+    shutil.copytree(
+        dist / "_blood_bridge",
+        pkg / "_blood_bridge",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
     shutil.copy(dist / "nanuquant_blood.py", pkg / "__init__.py")
     with (pkg / "__init__.py").open("a") as init:
         init.write(
@@ -218,7 +223,7 @@ class NativeWheel(bdist_wheel):
     def get_tag(self):
         return 'py3', 'none', super().get_tag()[2]
 setup(name='nanuquant-blood', version='0.1.0', python_requires='>=3.9',
-    install_requires=['polars>=1.21.0','numpy>=1.24'], packages=['nanuquant_blood'], package_data={'nanuquant_blood':['*.so','*.h','*.json','NOTICE','LICENSE*']},
+    install_requires=['polars>=1.21.0','numpy>=1.24'], packages=['nanuquant_blood', 'nanuquant_blood._blood_bridge'], package_data={'nanuquant_blood._blood_bridge':['LICENSE', 'adapter.json'],'nanuquant_blood':['*.so','*.h','*.json','NOTICE','LICENSE*']},
     cmdclass={'bdist_wheel': NativeWheel})
 """)
     subprocess.run(

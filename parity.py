@@ -61,6 +61,9 @@ for seed in range(1000):
 p = Path(".work/cases.json")
 p.write_text(json.dumps(list(cases.values())))
 data[str(p)] = digest(p)
+if "--fixtures-only" in sys.argv:
+    sp.run(cmd("py", "gold", *[spec(i) for i in range(len(shapes))]), check=True)
+    sys.exit(0)
 save("inputs", data)
 
 

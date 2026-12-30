@@ -2,26 +2,30 @@
 
 from __future__ import annotations
 import ctypes as c
+import numpy as np
+
+if __package__:
+    from ._blood_bridge import Unsupported
+    from ._blood_bridge.adapter import NanuQuant as _NanuQuant
+else:
+    from _blood_bridge import Unsupported
+    from _blood_bridge.adapter import NanuQuant as _NanuQuant
 import json
 from pathlib import Path
 from functools import partial, lru_cache
 
 _root = Path(__file__).resolve().parent
 operations = json.loads((_root / "operations.json").read_text())
-_lib = c.CDLL(str(_root / "libnanuquant.so"))
+_bridge = _NanuQuant(_root / "libnanuquant.so", header=_root / "nanuquant.h")
+_lib = _bridge.library
 _array = c.POINTER(c.c_double)
-_lib.nq.argtypes = [
-    _array,
-    c.c_size_t,
-    _array,
-    c.c_size_t,
-    c.c_uint32,
-    c.c_double,
-    c.c_double,
-    c.c_double,
-    _array,
-    c.c_size_t,
-]
+
+
+def try_report24(values):
+    try:
+        return _bridge.report24(values)
+    except Unsupported:
+        return None
 
 
 from dataclasses import dataclass
@@ -135,24 +139,47 @@ def _flat(values):
     return values, 0
 
 
-def _array_of(values):
-    if isinstance(values, memoryview):
-        # The input slices in the Blood ABI are immutable. data_as keeps
-        # the array and its buffer owner alive for the entire foreign call.
-        if values.readonly:
-            import numpy as np
-            view = np.frombuffer(values, dtype=np.float64)
-            if view.flags.aligned:
-                return view.ctypes.data_as(_array)
-        buffer = c.c_double * len(values)
-        return (
-            buffer.from_buffer_copy(values)
-            if values.readonly
-            else buffer.from_buffer(values)
-        )
-    return (c.c_double * len(values))(
-        *(float("nan") if v is None else v for v in values)
-    )
+def _numeric(values):
+    # NanuQuant represents missing observations as NaN, including matrix cells.
+    array = np.asarray(values, dtype=np.float64)
+    return array if array.flags.aligned else array.copy()
+
+
+def _metrics(values, width):
+    data = _numeric(values)
+    if len(data) == width:
+        out = (c.c_double * 5)()
+        status = _lib.metrics(data.ctypes.data, width, width, 0, out, 5)
+        if _lib.blood_last_trap_code():
+            raise RuntimeError("Blood trap in batch_metrics")
+        if status == -1:
+            raise EmptySeriesError()
+        if status != 1:
+            raise ValueError("metric failed")
+        return out[:]
+    length = (len(data) // width) * 5
+    result = _bridge.metrics(data, width, 0, {"capacity": length, "length": length})
+    if result["status"] == -1:
+        raise EmptySeriesError()
+    if result["status"] != 1:
+        raise ValueError("metric failed")
+    return result["values"].tolist()
+
+
+def _rows(op, rate):
+    if op in (214, 215, 240, 274):
+        return 4
+    if op in (164, 258):
+        return 7
+    if op == 173:
+        return 6 if rate >= 2 else 5
+    if op == 178 or 181 <= op <= 184:
+        return 3
+    if op in (228, 229, 230):
+        return {228: 6, 229: 5, 230: 2}[op]
+    if 135 <= op <= 138 or op in (202, 231, 236, 237, 238, 253, 257):
+        return 1
+    return 0
 
 
 def compute(name, x, y=(), *, param=None, periods=None, rate=None, bins=None):
@@ -174,17 +201,59 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None, bins=None):
         if x == 0:
             return []
         x = [0.0] * x
-    a, n = _flat(x)
-    if op <= 5 and p == 252 and q == 0 and rate == 0:
-        if not len(a):
+    # Use the signature-checked exports directly for fixed unary outputs.
+    # A one-slot result needs no layout, and same-length transforms can write
+    # straight into an owned array without copying the bridge scratch.
+    standard = op <= 5 and p == 252 and q == 0 and rate == 0
+    transform = 60 <= op <= 73 and isinstance(y, tuple) and not y
+    if standard or 6 <= op <= 39 or transform:
+        if (
+            type(x) is np.ndarray
+            and x.ndim == 1
+            and x.dtype == np.float64
+            and x.flags.c_contiguous
+            and x.flags.aligned
+        ):
+            a = x
+        else:
+            a, _ = _flat(x)
+        if not len(a) and not transform:
             raise EmptySeriesError()
-        out = (c.c_double * 1)()
-        rc = _lib.metrics(_array_of(a), len(a), len(a), op, out, 1)
+        values = _numeric(a)
+        if transform:
+            if len(a) >= 2**27:
+                raise ValueError("request exceeds the shared 2 GiB buffer limit")
+            out = np.zeros(max(len(a), 1), dtype=np.float64)
+            rc = _lib.nq(
+                values.ctypes.data,
+                len(a),
+                None,
+                0,
+                op,
+                p,
+                q,
+                rate,
+                out.ctypes.data,
+                out.size,
+            )
+        elif standard:
+            out = c.c_double()
+            rc = _lib.metrics(values.ctypes.data, len(a), len(a), op, c.byref(out), 1)
+        else:
+            out = c.c_double()
+            rc = _lib.nq(
+                values.ctypes.data, len(a), None, 0, op, p, q, rate, c.byref(out), 1
+            )
+        if _lib.blood_last_trap_code():
+            raise RuntimeError(f"Blood trap in {name}")
         if rc == -1:
             raise EmptySeriesError()
-        if rc != 1 or _lib.blood_last_trap_code():
-            raise ValueError("metric failed")
-        return out[0]
+        if rc != 1:
+            raise ValueError(f"invalid arguments to {name}")
+        if transform:
+            return out.tolist() if len(a) else []
+        return out.value
+    a, n = _flat(x)
     b, m = _flat(y)
     length = len(a)
     width = 0
@@ -410,12 +479,14 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None, bins=None):
     )
     if capacity + len(a) + len(b) >= 2**28:
         raise ValueError("request exceeds the shared 2 GiB buffer limit")
-    out = (c.c_double * capacity)()
-    rc = _lib.nq(
-        _array_of(a), len(a), _array_of(b), len(b), op, p, q, rate, out, capacity
-    )
-    if _lib.blood_last_trap_code():
-        raise ValueError(f"Blood trap in {name}")
+    stride = _rows(op, rate)
+    layout = {"capacity": capacity}
+    if stride:
+        layout["row_width"] = stride
+    else:
+        layout["length"] = 1 if scalar else length
+    result = _bridge.compute(_numeric(a), _numeric(b), op, p, q, rate, layout)
+    rc, out = result["status"], result["values"].tolist()
     if op in (214, 215) and rc > 0:
         return [list(map(int, out[4 * i : 4 * i + 4])) for i in range(rc - 1)]
     if op == 274 and rc > 0:
@@ -451,7 +522,7 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None, bins=None):
         return [out[i * width : (i + 1) * width] for i in range(rc - 1)]
     if 181 <= op <= 184 and rc > 0:
         return [out[i * 3 : i * 3 + 3] for i in range(rc - 1)]
-    if rc != 1 or _lib.blood_last_trap_code():
+    if rc != 1:
         raise ValueError(f"invalid arguments to {name}")
     if op == 132:
         return (
@@ -465,7 +536,7 @@ def compute(name, x, y=(), *, param=None, periods=None, rate=None, bins=None):
         return out[0]
     if width:
         return [out[i : i + width] for i in range(0, length, width)]
-    return out[:length]
+    return out
 
 
 @lru_cache(None)
@@ -1453,52 +1524,26 @@ def _invoke(name, x, y=(), *args, **opts):
     return result
 
 
-_lib.metrics.argtypes = [_array, c.c_size_t, c.c_uint64, c.c_uint32, _array, c.c_size_t]
-
-
 def batch_metrics(returns, width=None):
     """Fused daily metrics. Borrow contiguous native-endian float64 buffers."""
-    try:
-        view = memoryview(returns)
-    except TypeError:
-        view = None
     if (
-        view is not None
-        and view.c_contiguous
-        and view.format == "d"
-        and view.ndim in (1, 2)
+        type(returns) is np.ndarray
+        and returns.ndim == 1
+        and returns.dtype == np.float64
+        and returns.flags.c_contiguous
     ):
-        if view.ndim == 2:
-            if width is not None and width != view.shape[1]:
-                raise ValueError("invalid width")
-            width = view.shape[1]
-        size = view.nbytes // 8
-        data = (
-            (c.c_double * size).from_buffer_copy(view)
-            if view.readonly
-            else (c.c_double * size).from_buffer(view)
-        )
+        values, cols = returns, 0
     else:
         values, cols = _flat(returns)
-        if cols and width is not None and width != cols:
-            raise ValueError("invalid width")
-        width = cols or width
-        size = len(values)
-        data = _array_of(values)
-    if width is None:
-        width = size
+    if cols and width is not None and width != cols:
+        raise ValueError("invalid width")
+    size = len(values)
+    width = cols or (size if width is None else width)
     if not size:
         raise EmptySeriesError()
     if not isinstance(width, int) or width <= 0 or size % width:
         raise ValueError("invalid width")
-    length = 5 * (size // width)
-    out = (c.c_double * length)()
-    rc = _lib.metrics(data, size, width, 0, out, length)
-    if rc == -1:
-        raise EmptySeriesError()
-    if rc != 1 or _lib.blood_last_trap_code():
-        raise ValueError("batch failed")
-    return out[:]
+    return _metrics(values, width)
 
 
 __all__.append("batch_metrics")

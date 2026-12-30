@@ -6,6 +6,13 @@ Compute 24 return, risk and performance statistics in one call. NanuQuant Blood 
 
 > **Experimental** · The pinned Blood compiler is pre-alpha. Review [production risks and rollback](#production-status-and-blood-before-10) before deployment.
 
+## Current source bindings
+
+The Python and Wasm bindings include a pinned [Blood Bridge](https://github.com/orloworks/blood-bridge/commit/f80f3f7dc7fe0a953e502faee6e9f314567ab8c9)
+runtime. The [binding benchmark](hybrid/bridge) compares the current source with
+the previous hand-written adapters using the same compiled kernels. The
+release measurements below describe the original blood.4 build.
+
 ## blood.4 benchmarks
 
 <!-- benchmark:start -->

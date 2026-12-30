@@ -75,7 +75,8 @@ def rss():
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 
 
-idle = int(open("/proc/self/statm").read().split()[1]) * 4096
+if task == "rss":
+    idle = int(open("/proc/self/statm").read().split()[1]) * 4096
 for spec in args:
     idx, rows, w, m, ready = map(int, spec.split(","))
     a = np.fromfile(f".work/{idx}.bin").reshape(rows, w)

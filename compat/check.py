@@ -129,12 +129,11 @@ with patch("ctypes.CDLL", side_effect=OSError("unsupported host")) as loader:
 # One native invocation, borrowed read-only storage and no stale results.
 fn = _blood._lib.nq_report24
 with patch.object(_blood._lib, "nq_report24", wraps=fn) as invoke:
-    fn.argtypes = [_blood._array, _blood.c.c_size_t, _blood._array, _blood.c.c_size_t]
     with patch.object(_blood, "compute", side_effect=AssertionError("scalar dispatch")):
         result = nq.report24(x)
         invoke.assert_called_once()
         assert (
-            _blood.c.addressof(invoke.call_args.args[0].contents)
+            invoke.call_args.args[0]
             == x.to_numpy().ctypes.data
         )
         assert list(result) == names

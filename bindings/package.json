@@ -12,6 +12,8 @@
     "./browser": "./index.mjs"
   },
   "files": [
+    "_blood_bridge/*.mjs",
+    "_blood_bridge/LICENSE",
     "*.mjs",
     "*.d.mts",
     "*.json",

@@ -82,20 +82,18 @@ let calls = 0;
 WebAssembly.Instance = class extends Instance {
   get exports() {
     const e = super.exports;
+    // A proxy keeps the export arity visible to the ABI checks.
+    const observe = (fn, key) => new Proxy(fn, {
+      apply(target, self, args) {
+        observed.push(key(args));
+        return Reflect.apply(target, self, args);
+      },
+    });
     return {
       ...e,
-      nq_report24: (...args) => {
-        observed.push("report24");
-        return e.nq_report24(...args);
-      },
-      metrics: (...args) => {
-        observed.push(args[3]);
-        return e.metrics(...args);
-      },
-      nq: (...args) => {
-        observed.push(args[4]);
-        return e.nq(...args);
-      },
+      nq_report24: observe(e.nq_report24, () => "report24"),
+      metrics: observe(e.metrics, args => args[3]),
+      nq: observe(e.nq, args => args[4]),
     };
   }
   constructor(...args) {

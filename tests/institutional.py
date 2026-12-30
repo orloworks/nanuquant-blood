@@ -9,7 +9,7 @@ import sys
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "dist"))
-from nanuquant_blood import _lib
+from nanuquant_blood import _bridge, _lib
 
 cases = []
 
@@ -44,8 +44,12 @@ case(273, [1, 2, 3], [], q=2, rc=-2)
 
 js = """
 import fs from 'node:fs';
-const {exports:e}=new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync('dist/nanuquant.wasm')));
+import {createNanuQuant} from './dist/_blood_bridge/adapter.mjs';
+import assert from 'node:assert/strict';
+const instance=new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync('dist/nanuquant.wasm')));
+const e=instance.exports;
 e.__wasm_call_ctors();
+const adapter=createNanuQuant(instance);
 const results=JSON.parse(fs.readFileSync(0,'utf8')).map(({op,x,y,p,q,r,expected})=>{
   const ptr=e.blood_alloc(8192,16);
   try {
@@ -53,7 +57,12 @@ const results=JSON.parse(fs.readFileSync(0,'utf8')).map(({op,x,y,p,q,r,expected}
     data.fill(NaN);
     data.set(x);data.set(y,256);
     const rc=e.nq(ptr,x.length,ptr+2048,y.length,op,p,q,r,ptr+4096,512);
-    return [rc,...data.slice(512,512+expected.length)];
+    const raw=data.slice(512,512+expected.length);
+    const layout=op===274 ? {capacity:512,rowWidth:4} : {capacity:512,length:expected.length};
+    const result=adapter.compute(x,y,op,p,q,r,layout);
+    assert.equal(result.status,rc);
+    assert.deepEqual(result.values,raw);
+    return [rc,...raw];
   } finally {e.blood_free(ptr,8192)}
 });
 console.log(JSON.stringify(results));
@@ -82,6 +91,13 @@ for item, wasm in zip(cases, results, strict=True):
         out,
         512,
     )
+    layout = (
+        {"capacity": 512, "row_width": 4}
+        if item["op"] == 274
+        else {"capacity": 512, "length": len(expected)}
+    )
+    packed = _bridge.compute(x, y, item["op"], item["p"], item["q"], item["r"], layout)
+    assert packed["status"] == rc and packed["values"].tolist() == out[: len(expected)]
     for target, values in [("native", [rc, *out[: len(expected)]]), ("wasm", wasm)]:
         assert values[0] == item["rc"], (target, item, values)
         for got, want in zip(values[1:], expected, strict=True):
