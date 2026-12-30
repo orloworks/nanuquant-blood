@@ -63,6 +63,7 @@ def build_python():
     )
     for item in [
         "nanuquant.h",
+        "polars-profile.json",
         "libnanuquant.so",
         "event_calendars.py",
         "LICENSE-scipy",

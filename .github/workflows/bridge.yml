@@ -38,9 +38,14 @@ jobs:
           for suite in check selection institutional integration optimizer; do
             "$py" "tests/$suite.py"
           done
+          "$py" boundaries.py --library
           node tests/interfaces.mjs
           UV_PYTHON=3.12 ./tests/packages.sh
       - name: Compare the hybrid packages with upstream
         run: |
           python3 compat/build.py
           ./compat/check.sh
+      - name: Replay Apple Silicon reference values on both targets
+        run: |
+          NQ_POLARS_PROFILE=apple-arm64 ./library/build.sh
+          .work/py/.venv/bin/python tests/apple_sharpe.py

@@ -3,6 +3,7 @@ import os
 import subprocess as sp
 from pathlib import Path
 from common import digest, save
+from reduction import stage_reduction
 import tempfile
 import time
 import shutil
@@ -14,10 +15,17 @@ for ext in ["so", "wasm"]:
         src = root / "risk"
         shutil.copytree("risk", src, ignore=shutil.ignore_patterns(".blood"))
 
+        stage_reduction(src / "lib.blood", Path(".work/polars-profile.json"))
+
         def run(label, *args):
             t = time.monotonic()
             sp.run(
-                [Path(".work/blood").resolve(), "--db", root / "db", *args],
+                [
+                    Path(os.environ.get("BLOOD", ".work/blood")).resolve(),
+                    "--db",
+                    root / "db",
+                    *args,
+                ],
                 cwd=src,
                 env={**os.environ, "XDG_CACHE_HOME": tmp},
                 check=True,
@@ -51,6 +59,6 @@ for ext in ["so", "wasm"]:
             source = src / "lib.blood"
             source.write_text(source.read_text().replace("width == 0", "width < 1"))
             run("incremental", "check")
-            shutil.copyfile("risk/lib.blood", source)
+            stage_reduction(source, Path(".work/polars-profile.json"))
             run("test", "test", "--release")
 save("build", times)

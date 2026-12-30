@@ -1,8 +1,37 @@
 namespace risk
 
+// The build selects the reference arithmetic once for both cdylibs.
+// A direct build of this file keeps the original x86-64 reference.
+priv fn apple_arm64() -> bool { false }
+
+// Polars 1.37.1 on Apple arm64 reduces four pairs of lanes. Completed
+// 128-value blocks and the final (possibly full) block use distinct trees.
+// Preserve parentheses. A one-ulp change to the center can dominate Sharpe.
+priv fn arm_block_sum(x: [f64], count: u64, final_block: bool) -> f64 {
+    let lanes: [f64; 8] = [0.0; 8]
+    let end = count / 8 * 8
+    if final_block {
+        for i in 0..end { lanes[i % 8] += x[i] }
+    } else {
+        for i in 0..8 {
+            let a = (x[i] + x[i+8]) + (x[i+16] + x[i+24])
+            let b = (x[i+32] + x[i+40]) + x[i+48]
+            let c = ((x[i+56] + x[i+64]) + x[i+72]) + x[i+80]
+            let d = (((x[i+88] + x[i+96]) + x[i+104]) + x[i+112]) + x[i+120]
+            lanes[i] = ((a+b)+c)+d
+        }
+    }
+    let even = ((lanes[0]+lanes[2])+lanes[4])+lanes[6]
+    let odd = ((lanes[1]+lanes[3])+lanes[5])+lanes[7]
+    let total = even + odd
+    for i in end..count { total += x[i] }
+    total
+}
+
 // Match the x86-64 Polars 1.37.1 Float64 reduction tree. A full block
 // preceding another value uses a different sum from the final block.
 priv fn block_sum(x: [f64], count: u64, final_block: bool) -> f64 {
+    if apple_arm64() { return arm_block_sum(x,count,final_block) }
     let lanes: [f64; 16] = [0.0; 16]
     let end = count / 16 * 16
     if final_block {
@@ -124,7 +153,14 @@ test "constant series at a reduction boundary" {
     let x: [f64; 12] = [0.01; 12]
     let y: [f64; 1] = [1.0]
     assert metrics(x, 12, 4, mut y) == 1
-    assert y[0] == 0.0
+    if apple_arm64() { assert y[0] > 8e16 } else { assert y[0] == 0.0 }
+}
+
+test "arm64 distinguishes complete and final blocks" {
+    let x: [f64; 128] = [0.01; 128]
+    assert arm_block_sum(x,128,true) == 1.28
+    assert arm_block_sum(x,128,false) != 1.28
+    assert arm_block_sum(x,12,true) != 12.0*0.01
 }
 
 test "ruin floors drawdown" {

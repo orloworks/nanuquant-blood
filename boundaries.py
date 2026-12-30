@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 import random
 import subprocess
+import sys
 import tempfile
 
 from common import cmd, save
@@ -50,6 +51,11 @@ for length in [
 for n in range(1, 253):
     cases[f"constant-{n}"] = [0.01] * n
 
+library = "--library" in sys.argv
+if library:
+    for n in (252, 2520):
+        cases[f"near-{n}"] = [0.01 + (i % 5 - 2) * 1e-13 for i in range(n)]
+
 with tempfile.TemporaryDirectory(dir=".work") as directory:
     root = Path(directory)
     (root / ".work").mkdir()
@@ -60,7 +66,13 @@ with tempfile.TemporaryDirectory(dir=".work") as directory:
         ".work/risk.so",
         ".work/risk.wasm",
     ]:
-        (root / path).symlink_to(Path(path).resolve())
+        source = Path(path)
+        if library:
+            source = {
+                ".work/risk.so": Path("dist/libnanuquant.so"),
+                ".work/risk.wasm": Path("dist/nanuquant.wasm"),
+            }.get(path, source)
+        (root / path).symlink_to(source.resolve())
     (root / ".work/cases.json").write_text(json.dumps(list(cases.values())))
 
     def run(k):
@@ -88,6 +100,50 @@ with tempfile.TemporaryDirectory(dir=".work") as directory:
             largest_absolute=max(errors),
             largest_tolerance_fraction=max(e[-1] for e in errors),
         )
-    save("boundaries", summary)
+    if library:
+        sys.path.insert(0, str(Path("dist").resolve()))
+        import nanuquant_blood as nq
+        import numpy as np
+
+        expected = [row[3] for row in reference]
+        actual = []
+        for series in cases.values():
+            x = np.asarray(series, dtype=np.float64)
+            batch = nq._bridge.metrics(x, len(x), 0, {"length": 5, "capacity": 5})
+            single = nq._bridge.compute(
+                x, [], 4, 252, 0, 0, {"length": 1, "capacity": len(x)}
+            )
+            assert single["status"] == batch["status"] == 1
+            actual.append([batch["values"][3], single["values"][0], nq.sharpe(series)])
+        node = subprocess.check_output(
+            ["node", "tests/sharpe.mjs"],
+            input=json.dumps(list(cases.values())),
+            text=True,
+        )
+        for target, values in [
+            ("native-bridge", actual),
+            ("wasm-bridge", json.loads(node)),
+        ]:
+            np.testing.assert_allclose(
+                values,
+                np.repeat(np.array(expected)[:, None], 3, axis=1),
+                rtol=1e-9,
+                atol=1e-12,
+                err_msg=target,
+            )
+            summary[target] = dict(
+                series=len(cases), comparisons=3 * len(cases), failures=[]
+            )
+        Path(".work/sharpe-check.json").write_text(json.dumps(summary, indent=2) + "\n")
+        for target, result in summary.items():
+            print(
+                target,
+                result["comparisons"],
+                "comparisons,",
+                len(result["failures"]),
+                "failures",
+            )
+    else:
+        save("boundaries", summary)
     if any(v["failures"] for v in summary.values()):
         raise SystemExit("Additional Sharpe regression found")

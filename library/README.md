@@ -1,6 +1,6 @@
 # NanuQuant Blood 0.1.0
 
-This is an experimental port for Linux x86-64 and WebAssembly. Blood implements the numerical kernels in this directory and [the fused risk kernel](../risk/lib.blood). Python and JavaScript handle buffers, host callbacks, calendar I/O and result formatting. Neither installed package needs the reference libraries.
+This is an experimental port for Linux x86-64, macOS arm64 and WebAssembly. Blood implements the numerical kernels in this directory and [the fused risk kernel](../risk/lib.blood). Python and JavaScript handle buffers, host callbacks, calendar I/O and result formatting. Neither installed package needs the reference libraries.
 
 **Use the five-metric batch API for integration trials.** Keep the upstream packages in production for now. The [original report](../REPORT.md) evaluates the three-session adoption thresholds. The [expanded build measurements](BENCHMARK.md) and [chart](charts.html) check that workload again in one session. No speed claim extends to optimizers, simulation, backtesting or reporting.
 
@@ -19,12 +19,25 @@ construction and copies. Optimizer callbacks and simulation state remain
 specific to NanuQuant. The [paired benchmark](../hybrid/bridge) exercises
 both the generated adapter and these specializations.
 
-The five-metric kernel deliberately reproduces the x86-64 Polars 1.37.1
-reduction order. On Apple Silicon, local Polars can give different Sharpe
-ratios for flat and nearly flat series. Changing the binding does not
-resolve that numerical difference. The Linux integration job compares the
-bindings with the pinned x86-64 reference. The hybrid packages retain the
-upstream fallback for unsupported reports.
+### Polars rounding and Sharpe
+
+`./library/build.sh` and `build.py` select the Polars 1.37.1 reduction
+order at build time. A macOS arm64 build uses `apple-arm64`. Other builds
+default to `x86-64`, the original Linux target. To build for the other
+reference, set `NQ_POLARS_PROFILE=apple-arm64` or `NQ_POLARS_PROFILE=x86-64`.
+Both binaries in a pair use the same profile, recorded in
+`dist/polars-profile.json`. A Wasm module keeps its build profile wherever
+it runs. Direct compilation of the standalone `risk` package defaults to
+x86-64. The profile changes only the reduction order. A rounded sample
+deviation can be tiny and nonzero even for a constant series, so equivalent
+Sharpe ratios across different profiles are not guaranteed.
+
+After building, run `.work/py/.venv/bin/python boundaries.py --library` on
+the matching host. It checks 686 series through raw native and Wasm exports
+and both generated bindings. The [Apple Silicon regression](../tests/apple_sharpe.py)
+also replays values recorded from the pinned upstream package on macOS
+against an Apple-profile build on any host. The hybrid packages keep their
+existing upstream fallback for unsupported reports.
 
 ## Reproduce
 
@@ -104,7 +117,7 @@ The packages expose an array-oriented interface. Migrating an application requir
 | Simulation | Default stationary bootstrap uses the portable upstream generator. Python named functions expose selected records. The raw Monte Carlo output contains paths, four terminal statistics per path, percentile bands and block length. Named adapters accept custom horizons, percentiles and stationary, circular or IID sampling. The kernel materializes all paths internally. |
 | Portfolios | Covariance inputs use one row per asset. Some results retain only the matrix or weights. Basic HRP, cash-aware HRP, risk parity and live tilts are separate operations. Frontier outputs retain target volatility and weights. The optimizer accepts a user callback. Constraints use upstream penalty semantics. |
 | Backtests | Rebalance plans contain method, minimum weight, maximum weight, drift threshold, lookback, interval, cost in basis points and initial capital. Methods 0, 1 and 2 denote equal weight, inverse volatility and custom targets. Append target weights for method 2. Standalone rebalance also takes current weights. Results omit the upstream event log. Cash overlay tests retain the two equity paths per profile. Plateau sweeps cover the first two allocation methods, a deterministic grid and summary scores. Relative tilts, all covariance choices, sampled grids, sensitivity tables and full backtest diagnostics remain open. |
-| Distribution | Python wheels target Linux x86-64 and the host C runtime. No other native platform was tested. Node and Chromium were exercised. Other browsers, concurrent use, large memory limits and untrusted raw FFI callers have not been qualified. |
+| Distribution | Registry wheels target Linux x86-64. Local native builds and wheels were also tested on macOS arm64. Node and Chromium were exercised. Other browsers, concurrent use, large memory limits and untrusted raw FFI callers have not been qualified. |
 
 ## What affected performance
 

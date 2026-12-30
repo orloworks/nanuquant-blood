@@ -9,8 +9,12 @@ uv venv -q .venv
 uv pip install -q "$root"/dist/*.whl
 .venv/bin/python - <<'PY'
 import nanuquant_blood as nq
+import json
+from pathlib import Path
 assert abs(nq.comp([.1,.1])-.21)<1e-12
-assert abs(nq.sharpe([.01]*252)/9.206213342205643e16-1)<1e-9
+profile = json.loads(Path(nq.__file__).with_name("polars-profile.json").read_text())["profile"]
+want = {"apple-arm64":9.132855891532699e16, "x86-64":9.206213342205643e16}[profile]
+assert abs(nq.sharpe([.01]*252)/want-1)<1e-9
 print(len(nq.operations),'native operations installed')
 PY
 npm install --silent --no-audit --no-fund --ignore-scripts "$root"/dist/*.tgz

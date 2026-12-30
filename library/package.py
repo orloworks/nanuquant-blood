@@ -204,6 +204,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for f in [
         "libnanuquant.so",
         "nanuquant.h",
+        "polars-profile.json",
         "operations.json",
         "report.json",
         "NOTICE",

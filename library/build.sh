@@ -5,7 +5,8 @@ compiler=${BLOOD:-"$PWD/.work/blood"}
 mkdir -p .work dist
 stage=$(mktemp -d "$PWD/.work/library-XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-cp library/*.blood risk/lib.blood "$stage/"
+cp library/*.blood "$stage/"
+python3 reduction.py "$stage/lib.blood" dist/polars-profile.json
 (
  cd "$stage"
  "$compiler" check
