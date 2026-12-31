@@ -354,11 +354,13 @@ priv fn calibration(x: [f64], y: [f64], q: f64, seed: f64, mut z: [f64]) -> i32 
 
 // The public generator and the simulation kernels share one implementation.
 // The host owns the state block, so separate instances cannot share a stream.
+/// @bridge skip
 @export("nq_mix")
 pub fn nq_mix(seed: u64, index: u64) -> u64 {
     mix(seed,index)
 }
 
+/// @bridge skip
 @export("nq_random")
 pub fn nq_random(mut words: [u64], bound: u64) -> f64 {
     if words.len() != 4 || bound > 4294967296 { return std.f64.NAN }
@@ -374,6 +376,7 @@ pub fn nq_random(mut words: [u64], bound: u64) -> f64 {
     value
 }
 
+/// @bridge skip
 @export("nq_indices")
 pub fn nq_indices(seed: u64, first: u64, length: u64, pool: u64, method: u32, block: f64, mut out: [i32]) -> i32 {
     if length == 0 || pool == 0 || pool > 2147483647 || out.len()%length != 0 || method > 2 || !(block >= 1.0 && block < 4294967296.0) { return -2 }

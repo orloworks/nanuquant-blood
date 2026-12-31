@@ -1,5 +1,6 @@
 namespace risk
 
+/// @bridge {"name": "compute", "rename": {"rf": "rate"}, "result": "buffer"}
 @export("nq")
 pub fn nq(x: [f64], y: [f64], op: u32, periods: f64, param: f64, rf: f64, mut out: [f64]) -> i32 {
     if periods <= 0.0 || out.len() == 0 || ((op < 6 || op > 39) && out.len() < x.len()) { return -2 }

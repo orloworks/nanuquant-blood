@@ -88,6 +88,7 @@ priv fn sample_sd(xs: [f64], start: u64, width: u64, n: u64) -> f64 {
 }
 
 // mode 0 computes all five. Modes 1..5 select one output.
+/// @bridge {"rename": {"xs": "x"}, "result": "buffer"}
 @export("metrics")
 pub fn metrics(xs: [f64], width: u64, mode: u32, mut out: [f64]) -> i32 {
     if width == 0 { return -1 }

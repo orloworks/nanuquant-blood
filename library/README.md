@@ -6,8 +6,12 @@ This is an experimental port for Linux x86-64, macOS arm64 and WebAssembly. Bloo
 
 ## Shared bindings
 
-`library/build.sh` stages the checksum-pinned Blood Bridge adapter and the
-compiler-generated C header. The build verifies the archive in `vendor/`.
+`library/build.sh` verifies the Blood Bridge generator in `vendor/` and
+discovers `metrics`, `compute` and `report24` from the staged Blood source.
+The `/// @bridge` hints preserve host names, output layout and scratch rules.
+The build checks both emitted headers before generating the adapter.
+Four `skip` hints keep the optimizer and resampling ABIs on their existing
+custom bindings. The registry still maps named operations to `compute`.
 Set `BLOOD_BRIDGE_SRC` to test a local checkout or `NQ_BUILD_PYTHON` to select
 the CPython interpreter with NumPy and development headers. The default is
 `.work/py/.venv/bin/python`. Packaged consumers need no separate Bridge install.

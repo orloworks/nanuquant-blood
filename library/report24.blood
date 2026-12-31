@@ -3,6 +3,7 @@ namespace risk
 // Default daily report. Zero requests host semantics for unsupported data.
 // Only work is mutable. It holds the quantile scratch, then the 24 results
 // in scale24/metrics.json order.
+/// @bridge {"name": "report24", "rename": {"x": "returns"}, "result": ["comp", "cagr", "avg_return", "avg_win", "avg_loss", "best", "worst", "win_rate", "profit_factor", "payoff_ratio", "volatility", "var", "cvar", "max_drawdown", "sharpe", "sortino", "calmar", "omega", "gain_to_pain_ratio", "tail_ratio", "common_sense_ratio", "kelly_criterion", "skewness", "kurtosis"], "scratch": true, "declines": true}
 @export("nq_report24")
 pub fn nq_report24(x: [f64], mut work: [f64]) -> i32 {
     let n = x.len()

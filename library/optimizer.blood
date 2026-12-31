@@ -23,6 +23,7 @@ priv fn candidate(mut z: [f64], n: u64, point: u64) {
     }
 }
 
+/// @bridge skip
 @export("nq_optimize")
 pub fn nq_optimize(n: u64, mut z: [f64]) -> i32 {
     optimize_step(n,mut z)

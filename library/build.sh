@@ -6,13 +6,13 @@ mkdir -p .work dist
 stage=$(mktemp -d "$PWD/.work/library-XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 cp library/*.blood "$stage/"
-python3 reduction.py "$stage/lib.blood" dist/polars-profile.json
+python3 reduction.py "$stage/lib.blood" "$stage/polars-profile.json"
 (
  cd "$stage"
  "$compiler" check
  "$compiler" test --release
- "$compiler" build risk --release --emit cdylib -o ../../dist/libnanuquant.so --emit-header ../../dist/nanuquant.h
- "$compiler" build risk --release --emit cdylib --target wasm32-unknown-unknown -o ../../dist/nanuquant.wasm
+ "$compiler" build risk --release --emit cdylib -o libnanuquant.so --emit-header nanuquant.h
+ "$compiler" build risk --release --emit cdylib --target wasm32-unknown-unknown --emit-header nanuquant.wasm.h -o nanuquant.wasm
 )
 # The pinned generator is source-only and works without a network connection.
 bridge=${BLOOD_BRIDGE_SRC:-}
@@ -23,7 +23,9 @@ if [[ -z "$bridge" ]]; then
   tar -xzf vendor/blood-bridge.tar.gz -C "$bridge"
 fi
 py="${NQ_BUILD_PYTHON:-$PWD/.work/py/.venv/bin/python}"
-"$py" "$bridge/scripts/embed.py" nanuquant dist/_blood_bridge --compile
+BLOOD="$compiler" "$py" "$bridge/scripts/embed.py" NanuQuant dist/_blood_bridge \
+  --discover "$stage" --package risk --header "$stage/nanuquant.h" --wasm-header "$stage/nanuquant.wasm.h" --compile
+mv "$stage"/{libnanuquant.so,nanuquant.h,nanuquant.wasm,polars-profile.json} dist/
 python3 compat/replay/check.py
 cp compat/replay/_exact.py dist/
 .work/ts/node_modules/.bin/esbuild compat/replay/exact.ts --format=esm --target=es2022 --outfile=dist/exact.mjs
